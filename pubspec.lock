@@ -393,10 +393,10 @@ packages:
     dependency: "direct main"
     description:
       name: home_widget
-      sha256: d794a73894012459a4c63b94a6dc2cb3ccaa6eb08fb15b974aa7ac642594aed5
+      sha256: b8d377e6a5aacc65193170addf252cce7868fa621b740cdd7b517a233871c185
       url: "https://pub.dev"
     source: hosted
-    version: "0.9.0"
+    version: "0.9.4"
   html:
     dependency: "direct main"
     description:
@@ -980,4 +980,4 @@ packages:
     version: "6.6.1"
 sdks:
   dart: ">=3.10.2 <4.0.0"
-  flutter: ">=3.38.0"
+  flutter: ">=3.38.1"

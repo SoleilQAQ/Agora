@@ -83,7 +83,9 @@ dependencies:
   url_launcher: ^6.2.5
 
   # 桌面小组件支持
-  home_widget: ^0.9.0
+  # 0.9.2 起固定 android 依赖版本（glance-appwidget 1.1.1），避免浮动 1.+ 解析到
+  # 需要更高 compileSdk/AGP 的预发布版，导致 Android 打包失败。
+  home_widget: ^0.9.4
 
   # 本地通知
   flutter_local_notifications: ^18.0.1
