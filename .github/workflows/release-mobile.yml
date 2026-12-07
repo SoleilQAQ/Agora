@@ -51,7 +51,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.38.4
+          flutter-version: 3.50.2
           channel: stable
           cache: true
 
@@ -110,7 +110,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: 3.38.4
+          flutter-version: 3.50.2
           channel: stable
           cache: true
 
