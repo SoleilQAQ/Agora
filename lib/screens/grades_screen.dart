@@ -136,6 +136,40 @@ class _GradesScreenState extends State<GradesScreen>
                             ),
                           ),
                         
+                        // 刷新失败提示条（当前展示的是上次缓存）
+                        if (widget.dataManager.gradesRefreshFailed)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 16),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.errorContainer.withValues(
+                                alpha: 0.4,
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.cloud_off_rounded,
+                                  size: 18,
+                                  color: colorScheme.error,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '刷新失败，显示的是上次缓存',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
                         // 总成绩汇总卡片
                         _buildOverallStatisticsCard(theme, colorScheme, grades),
                         const SizedBox(height: 16),
