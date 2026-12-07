@@ -52,6 +52,10 @@ class DataManager extends ChangeNotifier {
   LoadingState _gradesState = LoadingState.idle;
   LoadingState get gradesState => _gradesState;
 
+  // 成绩刷新失败标记：为 true 时界面展示的是上次缓存（或本次刷新没拿到数据）
+  bool _gradesRefreshFailed = false;
+  bool get gradesRefreshFailed => _gradesRefreshFailed;
+
   // 可用学期列表
   List<String> _semesters = [];
   List<String> get semesters => _semesters;
@@ -379,6 +383,21 @@ class DataManager extends ChangeNotifier {
     }
   }
 
+  /// 读取持久化的成绩缓存（网络失败或空响应时回退用）
+  Future<List<SemesterGrades>?> _readGradesCache() async {
+    try {
+      final (cacheData, _) = await AuthStorage.getGradesCache();
+      if (cacheData == null) return null;
+      final jsonList = jsonDecode(cacheData) as List<dynamic>;
+      return jsonList
+          .map((e) => SemesterGrades.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (e) {
+      debugPrint('读取成绩缓存失败: $e');
+      return null;
+    }
+  }
+
   /// 加载成绩
   Future<void> loadGrades({bool forceRefresh = false, String? kksj}) async {
     debugPrint('=== loadGrades 调用 ===');
@@ -417,6 +436,7 @@ class DataManager extends ChangeNotifier {
     
     _gradesState = LoadingState.loading;
     _errorMessage = null;
+    _gradesRefreshFailed = false;
     notifyListeners(); // 只通知一次，包含清除缓存和设置 loading 状态
 
     try {
@@ -429,7 +449,7 @@ class DataManager extends ChangeNotifier {
       final grades = await jwxtService.getGrades(kksj: kksj, refresh: forceRefresh);
       debugPrint('获取成绩结果: ${grades?.length ?? 0} 个学期');
       
-      if (grades != null) {
+      if (grades != null && grades.isNotEmpty) {
         _grades = grades;
         _gradesState = LoadingState.loaded;
 
@@ -438,15 +458,28 @@ class DataManager extends ChangeNotifier {
           await _saveGradesToCache(grades);
         }
         debugPrint('成绩加载成功');
+      } else if (grades != null) {
+        // 接口成功返回但列表为空：若已有非空缓存，说明本次刷新没拿到数据，
+        // 保留原缓存而不是用空列表覆盖它。
+        final cachedGrades = await _readGradesCache();
+        if (cachedGrades != null && cachedGrades.isNotEmpty) {
+          _grades = cachedGrades;
+          _gradesState = LoadingState.loaded;
+          _gradesRefreshFailed = true;
+          debugPrint('本次刷新未拿到成绩，保留上次缓存');
+        } else {
+          // 没有任何缓存时，空列表是正常的空状态，不是错误
+          _grades = const [];
+          _gradesState = LoadingState.loaded;
+          debugPrint('成绩为空');
+        }
       } else {
         // 网络获取失败时，尝试使用过期缓存
-        final (cacheData, _) = await AuthStorage.getGradesCache();
-        if (cacheData != null) {
-          final jsonList = jsonDecode(cacheData) as List<dynamic>;
-          _grades = jsonList
-              .map((e) => SemesterGrades.fromJson(e as Map<String, dynamic>))
-              .toList();
+        final cachedGrades = await _readGradesCache();
+        if (cachedGrades != null && cachedGrades.isNotEmpty) {
+          _grades = cachedGrades;
           _gradesState = LoadingState.loaded;
+          _gradesRefreshFailed = true;
           debugPrint('使用过期的成绩缓存');
         } else {
           _gradesState = LoadingState.error;
@@ -457,13 +490,11 @@ class DataManager extends ChangeNotifier {
     } catch (e) {
       debugPrint('成绩加载异常: $e');
       // 网络异常时尝试使用过期缓存
-      final (cacheData, _) = await AuthStorage.getGradesCache();
-      if (cacheData != null) {
-        final jsonList = jsonDecode(cacheData) as List<dynamic>;
-        _grades = jsonList
-            .map((e) => SemesterGrades.fromJson(e as Map<String, dynamic>))
-            .toList();
+      final cachedGrades = await _readGradesCache();
+      if (cachedGrades != null && cachedGrades.isNotEmpty) {
+        _grades = cachedGrades;
         _gradesState = LoadingState.loaded;
+        _gradesRefreshFailed = true;
         debugPrint('网络异常，使用过期的成绩缓存');
       } else {
         _errorMessage = '加载成绩失败: $e';
@@ -586,6 +617,7 @@ class DataManager extends ChangeNotifier {
     _user = null;
     _schedule = null;
     _grades = null;
+    _gradesRefreshFailed = false;
     _semesters = [];
     _currentWeek = 1;
     _userState = LoadingState.idle;
