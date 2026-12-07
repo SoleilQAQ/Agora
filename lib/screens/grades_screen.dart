@@ -760,6 +760,12 @@ class _GradesScreenState extends State<GradesScreen>
                         statusLabel,
                         displayRow,
                       ),
+                      if (counted == null)
+                        _buildInfoChip(
+                          theme,
+                          colorScheme,
+                          '无有效成绩',
+                        ),
                     ],
                   ),
                 ],
