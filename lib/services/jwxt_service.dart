@@ -322,45 +322,38 @@ class JwxtService {
 
   /// 获取成绩
   ///
-  /// [kksj] 开课时间（学期），如 "2024-2025-1"，为空则获取所有成绩
+  /// [semester] 学期，如 "2024-2025-1"，为空则获取所有学期
+  /// [caliber] 聚合口径：`max`（默认，一门课一条）或 `all`（一行一条）
   /// [refresh] 是否强制刷新缓存
-  Future<List<SemesterGrades>?> getGrades({
-    String? kksj,
+  ///
+  /// 主列表与统计一律使用后端 `courses` / `stats`；`rows` 只原样保留，
+  /// 供后续「完整成绩记录」页使用。
+  Future<GradesData?> getGrades({
+    String? semester,
+    String caliber = 'max',
     bool refresh = false,
   }) async {
     if (!isLoggedIn) return null;
 
     try {
-      final queryParams = <String, dynamic>{};
-      if (kksj != null) queryParams['semester'] = kksj;
+      final queryParams = <String, dynamic>{'caliber': caliber};
+      if (semester != null && semester.isNotEmpty) {
+        queryParams['semester'] = semester;
+      }
       if (refresh) queryParams['refresh'] = 'true';
 
       final response = await _dio.get(
         '/api/academic/grades',
-        queryParameters: queryParams.isNotEmpty ? queryParams : null,
+        queryParameters: queryParams,
       );
 
       if (response.statusCode == 200) {
         final json = response.data as Map<String, dynamic>;
         if (json['success'] == true) {
+          // 新契约数据在根级；兼容未来可能的 data 包装。
           final data = json['data'];
-          
-          List<dynamic> dataList;
-          if (data is List<dynamic>) {
-            // data 直接是数组
-            dataList = data;
-          } else if (data is Map<String, dynamic>) {
-            // data 是对象，尝试从中提取成绩列表
-            dataList = data['grades'] as List<dynamic>? ??
-                data['rows'] as List<dynamic>? ??
-                data['list'] as List<dynamic>? ??
-                [];
-          } else {
-            // 尝试从根 json 获取
-            dataList = json['rows'] as List<dynamic>? ?? [];
-          }
-          
-          return _parseGradesFromJson(dataList, json);
+          final payload = data is Map<String, dynamic> ? data : json;
+          return GradesData.fromJson(payload);
         }
       }
 
@@ -369,167 +362,6 @@ class JwxtService {
       debugPrint('获取成绩失败: $e');
       return null;
     }
-  }
-
-  /// 从 JSON 解析成绩列表
-  /// 
-  /// 支持两种格式：
-  /// 1. 按学期分组的格式: [{"semester": "...", "courses": [...]}]
-  /// 2. 扁平的中文键名格式: [{"开课学期": "...", "课程名称": "...", ...}]
-  List<SemesterGrades> _parseGradesFromJson(
-    List<dynamic> jsonList,
-    Map<String, dynamic> rootJson,
-  ) {
-    if (jsonList.isEmpty) return [];
-
-    // 检测数据格式
-    final firstItem = jsonList.first as Map<String, dynamic>;
-    
-    // 如果包含中文键名，使用扁平格式解析
-    if (firstItem.containsKey('开课学期') || firstItem.containsKey('课程名称')) {
-      return _parseGradesFromFlatJson(jsonList);
-    }
-    
-    // 如果包含蛇形命名（snake_case），使用扁平格式解析
-    if (firstItem.containsKey('course_name') || firstItem.containsKey('course_code')) {
-      return _parseGradesFromSnakeCaseJson(jsonList);
-    }
-    
-    // 否则使用按学期分组的格式解析
-    return _parseGradesFromGroupedJson(jsonList);
-  }
-
-  /// 从扁平的中文键名格式解析成绩
-  List<SemesterGrades> _parseGradesFromFlatJson(List<dynamic> jsonList) {
-    // 按学期分组
-    final semesterMap = <String, List<Grade>>{};
-
-    for (final item in jsonList) {
-      final gradeJson = item as Map<String, dynamic>;
-      
-      final semester = gradeJson['开课学期'] as String? ?? '未知学期';
-      final courseName = gradeJson['课程名称'] as String? ?? '';
-      final courseCode = gradeJson['课程编号'] as String?;
-      final score = gradeJson['成绩']?.toString() ?? '';
-      final creditStr = gradeJson['学分'] as String? ?? '0';
-      final gpaStr = gradeJson['绩点'] as String?;
-      final courseType = gradeJson['课程属性'] as String?;
-      
-      final grade = Grade(
-        courseName: courseName,
-        courseCode: courseCode,
-        score: score,
-        gpa: gpaStr != null ? double.tryParse(gpaStr) : null,
-        credit: double.tryParse(creditStr) ?? 0.0,
-        courseType: courseType,
-        semester: semester,
-      );
-
-      semesterMap.putIfAbsent(semester, () => []).add(grade);
-    }
-
-    // 转换为 SemesterGrades 列表
-    final result = semesterMap.entries
-        .map((e) => SemesterGrades(semester: e.key, grades: e.value))
-        .toList();
-
-    // 按学期倒序排列
-    result.sort((a, b) => b.semester.compareTo(a.semester));
-    return result;
-  }
-
-  /// 从蛇形命名（snake_case）格式解析成绩
-  List<SemesterGrades> _parseGradesFromSnakeCaseJson(List<dynamic> jsonList) {
-    // 按学期分组
-    final semesterMap = <String, List<Grade>>{};
-
-    for (final item in jsonList) {
-      final gradeJson = item as Map<String, dynamic>;
-      
-      final semester = gradeJson['semester'] as String? ?? '未知学期';
-      final courseName = gradeJson['course_name'] as String? ?? '';
-      final courseCode = gradeJson['course_code'] as String?;
-      
-      // 优先使用 score_value（数字），否则使用 score（字符串）
-      final scoreValue = gradeJson['score_value'];
-      final score = scoreValue != null 
-          ? scoreValue.toString() 
-          : (gradeJson['score']?.toString() ?? '');
-      
-      // 解析学分：可能是字符串或数字
-      final creditValue = gradeJson['credit'];
-      final credit = creditValue is num 
-          ? creditValue.toDouble() 
-          : (double.tryParse(creditValue?.toString() ?? '0') ?? 0.0);
-      
-      // 解析绩点：可能是字符串或数字
-      final gpaValue = gradeJson['gpa'];
-      final gpa = gpaValue is num 
-          ? gpaValue.toDouble() 
-          : (gpaValue != null ? double.tryParse(gpaValue.toString()) : null);
-      
-      final courseType = gradeJson['course_type'] as String?;
-      
-      final grade = Grade(
-        courseName: courseName,
-        courseCode: courseCode,
-        score: score,
-        gpa: gpa,
-        credit: credit,
-        courseType: courseType,
-        semester: semester,
-      );
-
-      semesterMap.putIfAbsent(semester, () => []).add(grade);
-    }
-
-    // 转换为 SemesterGrades 列表
-    final result = semesterMap.entries
-        .map((e) => SemesterGrades(semester: e.key, grades: e.value))
-        .toList();
-
-    // 按学期倒序排列
-    result.sort((a, b) => b.semester.compareTo(a.semester));
-    return result;
-  }
-
-  /// 从按学期分组的格式解析成绩
-  List<SemesterGrades> _parseGradesFromGroupedJson(List<dynamic> jsonList) {
-    final result = <SemesterGrades>[];
-
-    for (final semesterData in jsonList) {
-      final semesterJson = semesterData as Map<String, dynamic>;
-      final semester = semesterJson['semester'] as String? ?? '未知学期';
-      final coursesJson = semesterJson['courses'] as List<dynamic>? ?? [];
-
-      final grades = <Grade>[];
-      for (final courseData in coursesJson) {
-        final courseJson = courseData as Map<String, dynamic>;
-
-        // 处理 score 类型转换（数字转字符串）
-        final scoreValue = courseJson['score'];
-        final score = scoreValue?.toString() ?? '';
-
-        grades.add(
-          Grade(
-            courseName: courseJson['courseName'] as String? ?? '',
-            courseCode: courseJson['courseId'] as String?,
-            score: score,
-            gpa: (courseJson['gradePoint'] as num?)?.toDouble(),
-            credit: (courseJson['credit'] as num?)?.toDouble() ?? 0.0,
-            courseType: courseJson['courseType'] as String?,
-            teacher: courseJson['teacher'] as String?,
-            semester: semester,
-          ),
-        );
-      }
-
-      result.add(SemesterGrades(semester: semester, grades: grades));
-    }
-
-    // 按学期倒序排列
-    result.sort((a, b) => b.semester.compareTo(a.semester));
-    return result;
   }
 
   /// 获取用户信息

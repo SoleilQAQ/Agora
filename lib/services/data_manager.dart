@@ -46,15 +46,20 @@ class DataManager extends ChangeNotifier {
   int _currentWeek = 1;
   int get currentWeek => _currentWeek;
 
-  // 成绩
-  List<SemesterGrades>? _grades;
-  List<SemesterGrades>? get grades => _grades;
+  // 成绩（后端聚合口径 max）
+  GradesData? _grades;
+  GradesData? get grades => _grades;
   LoadingState _gradesState = LoadingState.idle;
   LoadingState get gradesState => _gradesState;
 
-  // 成绩刷新失败标记：为 true 时界面展示的是上次缓存（或本次刷新没拿到数据）
-  bool _gradesRefreshFailed = false;
-  bool get gradesRefreshFailed => _gradesRefreshFailed;
+  /// 后端标记的上游回退（当前展示的是服务端缓存）
+  bool get gradesFallback => _grades?.fallback ?? false;
+
+  /// 回退原因（不透明字符串，原样展示）
+  String? get gradesFallbackReason => _grades?.fallbackReason;
+
+  /// 后端统计（平均分 / 绩点 / 学分等均以此为准）
+  GradeStats? get gradeStats => _grades?.stats;
 
   // 可用学期列表
   List<String> _semesters = [];
@@ -353,72 +358,86 @@ class DataManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 解析成绩缓存；旧版 List 缓存（本地换算时代）直接丢弃
+  GradesData? _decodeGradesCache(String cacheData) {
+    try {
+      final decoded = jsonDecode(cacheData);
+      if (decoded is! Map<String, dynamic>) {
+        debugPrint('成绩缓存为旧格式，丢弃');
+        return null;
+      }
+      return GradesData.fromJson(decoded);
+    } catch (e) {
+      debugPrint('解析成绩缓存失败: $e');
+      return null;
+    }
+  }
+
   /// 从缓存加载成绩
   Future<bool> _loadGradesFromCache() async {
-    try {
-      final (cacheData, isValid) = await AuthStorage.getGradesCache();
-      if (cacheData != null) {
-        final jsonList = jsonDecode(cacheData) as List<dynamic>;
-        _grades = jsonList
-            .map((e) => SemesterGrades.fromJson(e as Map<String, dynamic>))
-            .toList();
-        _gradesState = LoadingState.loaded;
-        debugPrint('使用成绩缓存数据 (有效: $isValid)');
-        notifyListeners();
-        return isValid;
-      }
-    } catch (e) {
-      debugPrint('读取成绩缓存失败: $e');
+    final (cacheData, isValid) = await AuthStorage.getGradesCache();
+    if (cacheData == null) return false;
+
+    final cached = _decodeGradesCache(cacheData);
+    if (cached == null) {
+      // 旧格式或损坏的缓存不能再用，清掉以免每次启动都重复解析
+      await AuthStorage.clearGradesCache();
+      return false;
     }
-    return false;
+
+    _grades = cached;
+    _gradesState = LoadingState.loaded;
+    debugPrint('使用成绩缓存数据 (有效: $isValid)');
+    notifyListeners();
+    return isValid;
   }
 
   /// 保存成绩到缓存
-  Future<void> _saveGradesToCache(List<SemesterGrades> grades) async {
+  Future<void> _saveGradesToCache(GradesData grades) async {
     try {
-      final json = jsonEncode(grades.map((e) => e.toJson()).toList());
-      await AuthStorage.saveGradesCache(json);
+      await AuthStorage.saveGradesCache(jsonEncode(grades.toJson()));
     } catch (e) {
       debugPrint('保存成绩缓存失败: $e');
     }
   }
 
   /// 读取持久化的成绩缓存（网络失败或空响应时回退用）
-  Future<List<SemesterGrades>?> _readGradesCache() async {
-    try {
-      final (cacheData, _) = await AuthStorage.getGradesCache();
-      if (cacheData == null) return null;
-      final jsonList = jsonDecode(cacheData) as List<dynamic>;
-      return jsonList
-          .map((e) => SemesterGrades.fromJson(e as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      debugPrint('读取成绩缓存失败: $e');
+  Future<GradesData?> _readGradesCache() async {
+    final (cacheData, _) = await AuthStorage.getGradesCache();
+    if (cacheData == null) return null;
+
+    final cached = _decodeGradesCache(cacheData);
+    if (cached == null) {
+      await AuthStorage.clearGradesCache();
       return null;
     }
+    return cached;
   }
 
-  /// 加载成绩
-  Future<void> loadGrades({bool forceRefresh = false, String? kksj}) async {
+  /// 加载成绩（主列表固定使用 max 口径）
+  ///
+  /// [forceRefresh] 是否强制刷新缓存
+  /// [semester] 指定学期，为空则获取全部学期
+  Future<void> loadGrades({bool forceRefresh = false, String? semester}) async {
     debugPrint('=== loadGrades 调用 ===');
-    debugPrint('forceRefresh: $forceRefresh, kksj: $kksj');
+    debugPrint('forceRefresh: $forceRefresh, semester: $semester');
     debugPrint('当前状态: $_gradesState');
-    
+
     if (_gradesState == LoadingState.loading) {
       debugPrint('已经在加载中，跳过');
       return;
     }
 
     // 非强制刷新且没有指定学期时，先尝试从缓存加载
-    if (!forceRefresh && kksj == null) {
+    if (!forceRefresh && semester == null) {
       if (_grades != null) {
         debugPrint('内存中已有数据，跳过');
         return; // 内存中已有数据
       }
 
       // 尝试从持久化缓存加载
-      final cacheLoaded = await _loadGradesFromCache();
-      if (cacheLoaded && _grades != null) {
+      final cacheValid = await _loadGradesFromCache();
+      if (cacheValid && _grades != null) {
         _gradesState = LoadingState.loaded;
         notifyListeners();
         debugPrint('从缓存加载成功');
@@ -427,17 +446,10 @@ class DataManager extends ChangeNotifier {
     }
 
     debugPrint('开始加载成绩...');
-    
-    // 强制刷新时清除内存缓存（在设置 loading 状态之前，避免额外的 UI 更新）
-    if (forceRefresh) {
-      debugPrint('强制刷新，清除内存缓存');
-      _grades = null;
-    }
-    
+
     _gradesState = LoadingState.loading;
     _errorMessage = null;
-    _gradesRefreshFailed = false;
-    notifyListeners(); // 只通知一次，包含清除缓存和设置 loading 状态
+    notifyListeners();
 
     try {
       // 获取可用学期列表
@@ -446,60 +458,74 @@ class DataManager extends ChangeNotifier {
         debugPrint('获取到学期列表: $_semesters');
       }
 
-      final grades = await jwxtService.getGrades(kksj: kksj, refresh: forceRefresh);
-      debugPrint('获取成绩结果: ${grades?.length ?? 0} 个学期');
-      
-      if (grades != null && grades.isNotEmpty) {
-        _grades = grades;
+      final data = await jwxtService.getGrades(
+        semester: semester,
+        caliber: 'max',
+        refresh: forceRefresh,
+      );
+      debugPrint('获取成绩结果: ${data?.stats.courseCount ?? 0} 门课程');
+
+      if (data == null) {
+        // 请求失败：保留内存中已有数据；没有时再尝试持久化缓存
+        if (_grades != null) {
+          _gradesState = LoadingState.loaded;
+          debugPrint('获取成绩失败，保留当前成绩数据');
+        } else {
+          final cached = await _readGradesCache();
+          if (cached != null && !cached.isEmpty) {
+            _grades = cached;
+            _gradesState = LoadingState.loaded;
+            debugPrint('使用过期的成绩缓存');
+          } else {
+            _gradesState = LoadingState.error;
+            _errorMessage = '获取成绩失败';
+            debugPrint('成绩加载失败：无数据');
+          }
+        }
+      } else if (data.isEmpty) {
+        // 空响应保护：已有非空数据/缓存时，不用空列表覆盖
+        final existing = _grades;
+        if (existing != null && !existing.isEmpty) {
+          _gradesState = LoadingState.loaded;
+          debugPrint('本次刷新未拿到成绩，保留当前数据');
+        } else {
+          final cached = await _readGradesCache();
+          if (cached != null && !cached.isEmpty) {
+            _grades = cached;
+            debugPrint('本次刷新未拿到成绩，保留上次缓存');
+          } else {
+            _grades = data;
+            debugPrint('成绩为空');
+          }
+          _gradesState = LoadingState.loaded;
+        }
+      } else {
+        _grades = data;
         _gradesState = LoadingState.loaded;
 
         // 保存到缓存（仅当是获取所有学期时）
-        if (kksj == null) {
-          await _saveGradesToCache(grades);
+        if (semester == null) {
+          await _saveGradesToCache(data);
         }
         debugPrint('成绩加载成功');
-      } else if (grades != null) {
-        // 接口成功返回但列表为空：若已有非空缓存，说明本次刷新没拿到数据，
-        // 保留原缓存而不是用空列表覆盖它。
-        final cachedGrades = await _readGradesCache();
-        if (cachedGrades != null && cachedGrades.isNotEmpty) {
-          _grades = cachedGrades;
-          _gradesState = LoadingState.loaded;
-          _gradesRefreshFailed = true;
-          debugPrint('本次刷新未拿到成绩，保留上次缓存');
-        } else {
-          // 没有任何缓存时，空列表是正常的空状态，不是错误
-          _grades = const [];
-          _gradesState = LoadingState.loaded;
-          debugPrint('成绩为空');
-        }
-      } else {
-        // 网络获取失败时，尝试使用过期缓存
-        final cachedGrades = await _readGradesCache();
-        if (cachedGrades != null && cachedGrades.isNotEmpty) {
-          _grades = cachedGrades;
-          _gradesState = LoadingState.loaded;
-          _gradesRefreshFailed = true;
-          debugPrint('使用过期的成绩缓存');
-        } else {
-          _gradesState = LoadingState.error;
-          _errorMessage = '获取成绩失败';
-          debugPrint('成绩加载失败：无数据');
-        }
       }
     } catch (e) {
       debugPrint('成绩加载异常: $e');
-      // 网络异常时尝试使用过期缓存
-      final cachedGrades = await _readGradesCache();
-      if (cachedGrades != null && cachedGrades.isNotEmpty) {
-        _grades = cachedGrades;
+      // 网络异常时保留内存数据，没有时尝试使用过期缓存
+      if (_grades != null) {
         _gradesState = LoadingState.loaded;
-        _gradesRefreshFailed = true;
-        debugPrint('网络异常，使用过期的成绩缓存');
+        debugPrint('网络异常，保留当前成绩数据');
       } else {
-        _errorMessage = '加载成绩失败: $e';
-        _gradesState = LoadingState.error;
-        debugPrint(_errorMessage);
+        final cached = await _readGradesCache();
+        if (cached != null && !cached.isEmpty) {
+          _grades = cached;
+          _gradesState = LoadingState.loaded;
+          debugPrint('网络异常，使用过期的成绩缓存');
+        } else {
+          _errorMessage = '加载成绩失败: $e';
+          _gradesState = LoadingState.error;
+          debugPrint(_errorMessage);
+        }
       }
     }
 
@@ -556,68 +582,11 @@ class DataManager extends ChangeNotifier {
     return _schedule!.getCoursesForDay(week, weekday);
   }
 
-  /// 获取最新学期成绩
-  SemesterGrades? getLatestSemesterGrades() {
-    if (_grades == null || _grades!.isEmpty) return null;
-    return _grades!.first;
-  }
-
-  /// 获取指定学期成绩
-  SemesterGrades? getSemesterGrades(String semester) {
-    if (_grades == null) return null;
-    return _grades!.firstWhere(
-      (g) => g.semester == semester,
-      orElse: () => _grades!.first,
-    );
-  }
-
-  /// 计算总平均绩点
-  double? calculateOverallGpa() {
-    if (_grades == null || _grades!.isEmpty) return null;
-
-    var totalPoints = 0.0;
-    var totalCredits = 0.0;
-
-    for (final semester in _grades!) {
-      for (final grade in semester.grades) {
-        if (grade.gpa != null) {
-          totalPoints += grade.gpa! * grade.credit;
-          totalCredits += grade.credit;
-        }
-      }
-    }
-
-    return totalCredits > 0 ? totalPoints / totalCredits : null;
-  }
-
-  /// 计算总学分（修读学分，不是已获学分）
-  double calculateTotalCredits() {
-    if (_grades == null) return 0;
-
-    var total = 0.0;
-    for (final semester in _grades!) {
-      total += semester.totalCredits;
-    }
-    return total;
-  }
-
-  /// 计算总平均成绩（教务口径：计入行按行算术平均）
-  double? calculateOverallAverageScore() {
-    final grades = _grades;
-    if (grades == null || grades.isEmpty) return null;
-
-    // 与 SemesterGrades.averageScore 共用同一份计算实现，避免口径漂移
-    return Grade.averageScoreOf(
-      grades.expand((semester) => semester.grades),
-    );
-  }
-
   /// 清除所有缓存数据
   void clearCache() {
     _user = null;
     _schedule = null;
     _grades = null;
-    _gradesRefreshFailed = false;
     _semesters = [];
     _currentWeek = 1;
     _userState = LoadingState.idle;
