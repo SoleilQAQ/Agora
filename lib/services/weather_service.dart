@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../config/api_config.dart';
 import 'auth_storage.dart';
 import 'location_service.dart';
 
@@ -289,7 +290,7 @@ class WeatherResult {
 
 /// 天气服务
 class WeatherService {
-  static const String _baseUrl = 'https://agora.byteflow.asia';
+  static const String _baseUrl = ApiConfig.baseUrl;
 
   Dio? _dio;
   LocationService? _locationService;

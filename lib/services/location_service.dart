@@ -8,6 +8,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../config/api_config.dart';
+
 /// 位置权限状态
 enum LocationPermissionStatus {
   /// 已授权
@@ -164,7 +166,7 @@ class LocationCityResult {
 /// 定位服务
 /// 负责获取用户当前位置并转换为城市信息
 class LocationService {
-  static const String _baseUrl = 'https://agora.byteflow.asia';
+  static const String _baseUrl = ApiConfig.baseUrl;
   static const Duration _locationTimeout = Duration(seconds: 15);
 
   Dio? _dio;
