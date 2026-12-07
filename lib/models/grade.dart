@@ -1,6 +1,54 @@
 /// 成绩模型
 library;
 
+/// 等级制成绩的教务口径
+///
+/// 绩点为教务实测值：优 4.5 / 合格 4.0 / 良 3.5 / 中 2.5。
+/// 注意：「良」的绩点低于「合格」，这是教务的真实口径，不是笔误。
+/// 模型层只描述等级与绩点，颜色等展示逻辑由界面层据此决定。
+enum GradeLevel {
+  /// 优
+  excellent('优', 4.5),
+
+  /// 合格
+  qualified('合格', 4.0),
+
+  /// 良
+  good('良', 3.5),
+
+  /// 中
+  medium('中', 2.5),
+
+  /// 不及格
+  failed('不及格', 0.0);
+
+  const GradeLevel(this.label, this.gpa);
+
+  /// 标准标签
+  final String label;
+
+  /// 教务口径绩点
+  final double gpa;
+
+  /// 成绩文本到等级的映射（含常见同义写法）
+  static final Map<String, GradeLevel> _byLabel = {
+    '优': excellent,
+    '优秀': excellent,
+    '合格': qualified,
+    '及格': qualified,
+    '良': good,
+    '良好': good,
+    '中': medium,
+    '中等': medium,
+    '不及格': failed,
+    '不合格': failed,
+    '差': failed,
+  };
+
+  /// 根据成绩文本解析等级；非等级制成绩返回 null
+  static GradeLevel? fromScore(String score) => _byLabel[score];
+}
+
 /// 单门课程成绩
 class Grade {
   /// 课程名称
@@ -42,26 +90,63 @@ class Grade {
     this.teacher,
   });
 
+  /// 等级制成绩的等级；百分制或未知值返回 null
+  GradeLevel? get level => GradeLevel.fromScore(score);
+
   /// 是否及格
   bool get isPassed {
-    // 处理等级制成绩
-    if (score == '优' || score == '优秀' || score == '良' || score == '良好') {
-      return true;
-    }
-    if (score == '中' || score == '中等' || score == '及格' || score == '合格') {
-      return true;
-    }
-    if (score == '不及格' || score == '不合格' || score == '差') {
-      return false;
+    // 已知的等级制成绩：按等级判断
+    final gradeLevel = level;
+    if (gradeLevel != null) {
+      return gradeLevel != GradeLevel.failed;
     }
 
-    // 处理百分制成绩
+    // 百分制成绩
     final numScore = double.tryParse(score);
     if (numScore != null) {
       return numScore >= 60;
     }
 
-    return true; // 无法判断时默认及格
+    // 未知的非数字成绩不再默认及格：优先参考绩点。
+    // 只有绩点也缺失时才沿用旧的兜底（视为及格），
+    // 避免上游漏传绩点时把正常课程误判为挂科。
+    if (gpa != null) {
+      return gpa! > 0;
+    }
+    return true;
+  }
+
+  /// 参与平均分计算的分数（教务口径）
+  ///
+  /// 百分制直接取数字；等级制按「绩点 × 10 + 50」折算
+  /// （如「优」且绩点 4.5 → 95）。该值只用于汇总计算，
+  /// 不应替换成绩列表中展示的原始成绩文本。
+  /// 两者都无法换算时返回 null，该行不计入平均分。
+  double? get scoreForAverage {
+    final numScore = double.tryParse(score);
+    if (numScore != null) return numScore;
+
+    if (level != null && gpa != null) {
+      return gpa! * 10 + 50;
+    }
+    return null;
+  }
+
+  /// 按教务口径计算一组成绩的平均分
+  ///
+  /// 计入行按行算术平均（不按学分加权）；缺考/缓考等成绩为 "0"
+  /// 的行照常计入。[grades] 中无法换算为分数的行会被跳过。
+  static double? averageScoreOf(Iterable<Grade> grades) {
+    var count = 0;
+    var total = 0.0;
+    for (final grade in grades) {
+      final value = grade.scoreForAverage;
+      if (value != null) {
+        total += value;
+        count++;
+      }
+    }
+    return count > 0 ? total / count : null;
   }
 
   /// 从 JSON 创建
@@ -138,29 +223,8 @@ class SemesterGrades {
     return totalCredits > 0 ? totalPoints / totalCredits : null;
   }
 
-  /// 学期平均成绩（加权平均）
-  double? get averageScore {
-    final gradesWithScore = grades.where((g) {
-      // 只计算有数字成绩的课程
-      final numScore = double.tryParse(g.score);
-      return numScore != null;
-    }).toList();
-
-    if (gradesWithScore.isEmpty) return null;
-
-    var totalScore = 0.0;
-    var totalCredits = 0.0;
-
-    for (final grade in gradesWithScore) {
-      final numScore = double.tryParse(grade.score);
-      if (numScore != null) {
-        totalScore += numScore * grade.credit;
-        totalCredits += grade.credit;
-      }
-    }
-
-    return totalCredits > 0 ? totalScore / totalCredits : null;
-  }
+  /// 学期平均成绩（教务口径：计入行按行算术平均）
+  double? get averageScore => Grade.averageScoreOf(grades);
 
   /// 从 JSON 创建
   factory SemesterGrades.fromJson(Map<String, dynamic> json) {

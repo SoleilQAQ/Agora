@@ -697,16 +697,19 @@ class _GradesScreenState extends State<GradesScreen>
         scoreColor = colorScheme.error;
       }
     } else {
-      // 等级制成绩
-      if (grade.score == '优' || grade.score == '优秀') {
+      // 等级制成绩：等级与绩点口径来自模型层的 GradeLevel，
+      // 颜色按绩点从高到低排列（优 > 合格 > 良 > 中 > 不及格）。
+      final level = grade.level;
+      if (level == GradeLevel.excellent) {
         scoreColor = Colors.green;
-      } else if (grade.score == '良' || grade.score == '良好') {
+      } else if (level == GradeLevel.qualified) {
         scoreColor = colorScheme.primary;
-      } else if (grade.score == '中' || grade.score == '中等') {
+      } else if (level == GradeLevel.good) {
         scoreColor = Colors.orange;
-      } else if (grade.score == '及格' || grade.score == '合格') {
+      } else if (level == GradeLevel.medium) {
         scoreColor = Colors.amber;
       } else {
+        // 不及格或无法识别的等级
         scoreColor = colorScheme.error;
       }
     }
