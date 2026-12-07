@@ -1,9 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'config/api_config.dart';
 import 'services/services.dart';
 import 'screens/screens.dart';
 import 'models/account.dart';
@@ -327,10 +327,9 @@ class _AppNavigatorState extends State<AppNavigator>
   @override
   void initState() {
     super.initState();
-    // const nativeBaseUrl = 'http://10.0.2.2:8000'; emu ip
-    const nativeBaseUrl = 'https://agora.byteflow.asia';
-    const proxyBaseUrl = 'https://agora.byteflow.asia';
-    _jwxtService = JwxtService(baseUrl: kIsWeb ? proxyBaseUrl : nativeBaseUrl);
+    // 后端地址只在 lib/config/api_config.dart 里定义；本地调试用
+    //   flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+    _jwxtService = JwxtService(baseUrl: ApiConfig.baseUrl);
 
     // 初始化动画
     _loadingAnimationController = AnimationController(
