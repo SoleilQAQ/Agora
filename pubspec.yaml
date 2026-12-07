@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.9
 
 environment:
-  sdk: ^3.10.2
+  sdk: ^3.14.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -35,52 +35,36 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
-
   # 网络请求
-  dio: ^5.7.0
-  cookie_jar: ^4.0.8
-  dio_cookie_manager: ^3.1.1
+  dio: ^5.11.1
 
   # HTML 解析（学习通作业列表）
-  html: ^0.15.5
+  html: ^0.15.7
 
   # 加密支持（签到设备码生成）
-  crypto: ^3.0.6
+  crypto: ^3.0.8
 
   # 本地存储
-  shared_preferences: ^2.3.3
-  path_provider: ^2.1.5
-
-  # 状态管理
-  provider: ^6.1.2
-
-  # OCR 验证码识别
-  google_mlkit_text_recognition: ^0.15.0
+  shared_preferences: ^2.5.6
+  path_provider: ^2.1.6
 
   # Material You 动态取色
-  dynamic_color: ^1.7.0
+  dynamic_color: ^1.9.0
 
   # 定位服务
   geolocator: ^14.0.2
 
   # 二维码扫描
-  mobile_scanner: ^7.1.4
-
-  # 二维码生成
-  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.0
 
   # 文件选择器
-  file_picker: ^10.3.8
-  file_selector: ^1.0.3
+  file_selector: ^1.1.0
 
   # 分享功能
-  share_plus: ^12.0.1
+  share_plus: ^12.0.2
 
   # URL 启动器（用于跳转外部应用）
-  url_launcher: ^6.2.5
+  url_launcher: ^6.3.3
 
   # 桌面小组件支持
   # 0.9.2 起固定 android 依赖版本（glance-appwidget 1.1.1），避免浮动 1.+ 解析到
@@ -94,12 +78,11 @@ dependencies:
   timezone: ^0.10.0
 
   # 应用信息（动态获取版本号）
-  package_info_plus: ^9.0.0
+  package_info_plus: ^9.0.1
 
   # Markdown 渲染（更新日志显示）
-  flutter_markdown: ^0.7.6
-  image_picker: ^1.2.1
-  saver_gallery: ^4.1.0
+  flutter_markdown_plus: ^1.0.12
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

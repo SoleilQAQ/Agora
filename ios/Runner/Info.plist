@@ -84,6 +84,12 @@
       <string>location</string>
     </array>
 
+    <!-- Camera / Photo Library（拍照、相册选图、扫码） -->
+    <key>NSCameraUsageDescription</key>
+    <string>用于拍照上传作业、头像或扫描二维码。</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>用于从相册选择图片上传作业、头像或二维码。</string>
+
 	<!-- 访问用户文档目录 -->
 	<key>UIFileSharingEnabled</key>
 	<true/>
