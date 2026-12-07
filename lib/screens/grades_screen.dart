@@ -250,7 +250,7 @@ class _GradesScreenState extends State<GradesScreen>
     if (reason == 'unknown') {
       final flag = row.gradeFlag?.trim();
       if (flag != null && flag.isNotEmpty) return flag;
-      return reason;
+      return 'unknown';
     }
     if (reason != null && reason.isNotEmpty) return reason;
 
