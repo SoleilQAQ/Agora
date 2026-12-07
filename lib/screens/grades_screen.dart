@@ -241,18 +241,16 @@ class _GradesScreenState extends State<GradesScreen>
     return b.compareTo(a); // 学期倒序
   }
 
-  /// passReason 按不透明字符串处理：已知值映射中文，未知值原样展示，绝不抛错。
+  /// passReason 按不透明字符串处理：absent/deferred 映射中文；
+  /// unknown 优先显示 gradeFlag 原文；其余值（含未来枚举）原样展示，绝不抛错。
   String _statusLabel(GradeRow row) {
     final reason = row.passReason;
     if (reason == 'absent') return '缺考';
     if (reason == 'deferred') return '缓考';
-    if (reason == 'cheating') return '作弊';
-    if (reason == 'cancelled') return '取消';
-    if (reason == 'exempt') return '免修';
     if (reason == 'unknown') {
       final flag = row.gradeFlag?.trim();
       if (flag != null && flag.isNotEmpty) return flag;
-      return '未知';
+      return reason;
     }
     if (reason != null && reason.isNotEmpty) return reason;
 
