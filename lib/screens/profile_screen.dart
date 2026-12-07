@@ -320,8 +320,9 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   Widget _buildAcademicCard(ThemeData theme, ColorScheme colorScheme) {
-    final overallGpa = widget.dataManager.calculateOverallGpa();
-    final totalCredits = widget.dataManager.calculateTotalCredits();
+    final stats = widget.dataManager.gradeStats;
+    final overallGpa = stats?.gpa;
+    final totalCredits = stats?.totalCredits;
 
     return Card(
       elevation: 0,
@@ -399,9 +400,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       theme,
                       colorScheme,
                       '平均成绩',
-                      widget.dataManager.calculateOverallAverageScore()
-                              ?.toStringAsFixed(1) ??
-                          '--',
+                      stats?.averageScore?.toStringAsFixed(1) ?? '--',
                     ),
                   ),
                   Container(
@@ -414,7 +413,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       theme,
                       colorScheme,
                       '已修学分',
-                      totalCredits > 0 ? totalCredits.toStringAsFixed(1) : '--',
+                      totalCredits?.toStringAsFixed(1) ?? '--',
                     ),
                   ),
                 ],
