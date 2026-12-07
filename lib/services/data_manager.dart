@@ -559,35 +559,26 @@ class DataManager extends ChangeNotifier {
     return totalCredits > 0 ? totalPoints / totalCredits : null;
   }
 
-  /// 计算总学分
+  /// 计算总学分（修读学分，不是已获学分）
   double calculateTotalCredits() {
     if (_grades == null) return 0;
 
     var total = 0.0;
     for (final semester in _grades!) {
-      total += semester.earnedCredits;
+      total += semester.totalCredits;
     }
     return total;
   }
 
-  /// 计算总平均成绩（加权平均）
+  /// 计算总平均成绩（教务口径：计入行按行算术平均）
   double? calculateOverallAverageScore() {
-    if (_grades == null || _grades!.isEmpty) return null;
+    final grades = _grades;
+    if (grades == null || grades.isEmpty) return null;
 
-    var totalScore = 0.0;
-    var totalCredits = 0.0;
-
-    for (final semester in _grades!) {
-      for (final grade in semester.grades) {
-        final numScore = double.tryParse(grade.score);
-        if (numScore != null) {
-          totalScore += numScore * grade.credit;
-          totalCredits += grade.credit;
-        }
-      }
-    }
-
-    return totalCredits > 0 ? totalScore / totalCredits : null;
+    // 与 SemesterGrades.averageScore 共用同一份计算实现，避免口径漂移
+    return Grade.averageScoreOf(
+      grades.expand((semester) => semester.grades),
+    );
   }
 
   /// 清除所有缓存数据
