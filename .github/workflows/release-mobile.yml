@@ -1,11 +1,10 @@
 name: Release Mobile (Android + iOS)
 
 'on':
+  # 只在实际发版时构建：推送 v* tag，或手动触发发版流程。
+  # PR / 普通 master push 不再触发构建，避免每次 PR 都排队占用 runner。
   push:
-    branches: [master]
     tags: ["v*"]
-  pull_request:
-    branches: [master]
   workflow_dispatch:
     inputs:
       tag:
@@ -53,8 +52,7 @@ jobs:
       - name: Pub get
         run: flutter pub get
 
-      - name: Prepare Android signing (push/tag only)
-        if: github.event_name != 'pull_request'
+      - name: Prepare Android signing
         working-directory: android/app
         shell: bash
         run: |
@@ -85,12 +83,7 @@ jobs:
 
           echo "Generated android/key.properties"
 
-      - name: Build APK (debug for PR)
-        if: github.event_name == 'pull_request'
-        run: flutter build apk --debug
-
-      - name: Build APK (release for push/tag/manual)
-        if: github.event_name != 'pull_request'
+      - name: Build APK (release)
         run: flutter build apk --release
 
       - name: Upload Android artifact
