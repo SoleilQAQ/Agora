@@ -713,7 +713,9 @@ class _GradesScreenState extends State<GradesScreen>
                 style: TextStyle(
                   color: scoreColor,
                   fontWeight: FontWeight.bold,
-                  fontSize: scoreText.length > 3 ? 13 : 20,
+                  fontSize: scoreText.length > 3
+                      ? 12
+                      : (scoreText.length > 2 ? 14 : 20),
                 ),
                 textAlign: TextAlign.center,
                 maxLines: 1,
@@ -834,7 +836,9 @@ class _GradesScreenState extends State<GradesScreen>
               style: TextStyle(
                 color: scoreColor,
                 fontWeight: FontWeight.bold,
-                fontSize: scoreText.length > 3 ? 12 : 16,
+                fontSize: scoreText.length > 3
+                    ? 11
+                    : (scoreText.length > 2 ? 12 : 16),
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
