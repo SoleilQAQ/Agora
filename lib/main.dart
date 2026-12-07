@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'services/services.dart';
 import 'screens/screens.dart';
 import 'models/account.dart';
+import 'widgets/watermelon_loader.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -303,6 +304,12 @@ class _AppNavigatorState extends State<AppNavigator>
   bool _isLoggedIn = false;
   bool _isLoading = true;
   String? _loadingMessage;
+
+  /// 当前加载阶段的进度（0.0–1.0）。由真实加载流程的阶段划分得到，
+  /// 不是字节百分比；`null` 表示这一阶段拿不到总量
+  /// （例如「正在检查登录状态...」），加载页会退回原有的不确定态 UI。
+  double? _loadingProgress;
+
   String? _loginErrorMessage; // 登录失败的错误消息（传递给登录页面）
 
   // 静默登录失败最大次数
@@ -425,6 +432,8 @@ class _AppNavigatorState extends State<AppNavigator>
     setState(() {
       _isLoading = true;
       _loadingMessage = '正在检查登录状态...';
+      // 这一步有多少活是未知的（可能直接就进主页），不假造进度。
+      _loadingProgress = null;
     });
 
     try {
@@ -571,6 +580,7 @@ class _AppNavigatorState extends State<AppNavigator>
     setState(() {
       _isLoading = true;
       _loadingMessage = '正在切换账号...';
+      _loadingProgress = 0.12;
     });
 
     // 1. 完全清除所有服务状态
@@ -611,6 +621,8 @@ class _AppNavigatorState extends State<AppNavigator>
       if (activeAccount.xuexitong != null) {
         setState(() {
           _loadingMessage = '正在登录学习通...';
+          // 纯学习通账号：只有「登录学习通」这一大步
+          _loadingProgress = 0.55;
         });
 
         final xxtSuccess = await XxtService().login(
@@ -659,6 +671,7 @@ class _AppNavigatorState extends State<AppNavigator>
       // 7. 使用新账号登录教务系统
       setState(() {
         _loadingMessage = '正在登录教务系统...';
+        _loadingProgress = 0.45;
       });
 
       final result = await _jwxtService.autoLogin(
@@ -693,6 +706,7 @@ class _AppNavigatorState extends State<AppNavigator>
       if (activeAccount.xuexitong != null) {
         setState(() {
           _loadingMessage = '正在登录学习通...';
+          _loadingProgress = 0.78;
         });
 
         final xxtSuccess = await XxtService().login(
@@ -769,47 +783,6 @@ class _AppNavigatorState extends State<AppNavigator>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // 动画 Logo
-                  AnimatedBuilder(
-                    animation: _loadingAnimationController,
-                    builder: (context, child) {
-                      return Transform.scale(
-                        scale: _pulseAnimation.value,
-                        child: Opacity(
-                          opacity: _fadeAnimation.value,
-                          child: Container(
-                            padding: const EdgeInsets.all(28),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  colorScheme.primary,
-                                  colorScheme.tertiary,
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(36),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: colorScheme.primary.withValues(
-                                    alpha: 0.4,
-                                  ),
-                                  blurRadius: 30,
-                                  spreadRadius: 5,
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.school_rounded,
-                              size: 56,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 32),
                   Text(
                     '阿果拉',
                     style: Theme.of(context).textTheme.headlineLarge?.copyWith(
@@ -839,25 +812,76 @@ class _AppNavigatorState extends State<AppNavigator>
                     ),
                   ),
                   const SizedBox(height: 48),
-                  SizedBox(
-                    width: 32,
-                    height: 32,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 3,
-                      color: colorScheme.primary,
+                  if (_loadingProgress == null) ...[
+                    // 降级路径：这一阶段的进度未知（例如「正在检查登录状态...」），
+                    // 沿用原有的脉冲 Logo，不假造百分比。
+                    AnimatedBuilder(
+                      animation: _loadingAnimationController,
+                      builder: (context, child) {
+                        return Transform.scale(
+                          scale: _pulseAnimation.value,
+                          child: Opacity(
+                            opacity: _fadeAnimation.value,
+                            child: Container(
+                              padding: const EdgeInsets.all(28),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    colorScheme.primary,
+                                    colorScheme.tertiary,
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(36),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: colorScheme.primary.withValues(
+                                      alpha: 0.4,
+                                    ),
+                                    blurRadius: 30,
+                                    spreadRadius: 5,
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.school_rounded,
+                                size: 56,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: Text(
-                      _loadingMessage ?? '加载中...',
-                      key: ValueKey(_loadingMessage),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                    const SizedBox(height: 48),
+                    SizedBox(
+                      width: 32,
+                      height: 32,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3,
+                        color: colorScheme.primary,
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 20),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: Text(
+                        _loadingMessage ?? '加载中...',
+                        key: ValueKey(_loadingMessage),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ] else
+                    // 有真实阶段进度：换成「西瓜果冻」加载组件，进度推进时
+                    // 会给瓜体一次形变冲击。进度只来自真实加载阶段。
+                    WatermelonLoader(
+                      progress: _loadingProgress!,
+                      message: _loadingMessage ?? '加载中...',
+                      size: 150,
+                    ),
                 ],
               ),
             ),
