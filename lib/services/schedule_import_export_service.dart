@@ -179,9 +179,8 @@ class ScheduleImportExportService {
       
       // 使用分享功能，指定 MIME 类型
       final xFile = XFile(filePath, mimeType: 'application/json');
-      final result = await Share.shareXFiles(
-        [xFile],
-        subject: '课表数据',
+      final result = await SharePlus.instance.share(
+        ShareParams(files: [xFile], subject: '课表数据'),
       );
       
       // 检查分享结果
@@ -247,9 +246,8 @@ class ScheduleImportExportService {
 
       // 使用 shareXFiles 分享文件，指定 MIME 类型
       final xFile = XFile(filePath, mimeType: 'application/json');
-      await Share.shareXFiles(
-        [xFile],
-        subject: '课表数据',
+      await SharePlus.instance.share(
+        ShareParams(files: [xFile], subject: '课表数据'),
       );
 
       debugPrint('课表文件分享成功');

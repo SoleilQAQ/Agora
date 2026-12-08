@@ -884,19 +884,19 @@ class _UpdateDialogState extends State<UpdateDialog> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Row(
           children: [
-            Radio<String>(
-              value: mirror.id,
+            RadioGroup<String>(
               groupValue: _updateService.selectedMirrorId,
-              onChanged: _isDownloading
-                  ? null
-                  : (value) async {
-                      if (value != null) {
-                        await _updateService.setSelectedMirror(value);
-                        setState(() {});
-                      }
-                    },
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
+              onChanged: (value) async {
+                if (_isDownloading || value == null) return;
+                await _updateService.setSelectedMirror(value);
+                setState(() {});
+              },
+              child: Radio<String>(
+                value: mirror.id,
+                enabled: !_isDownloading,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
             ),
             const SizedBox(width: 6),
             Expanded(

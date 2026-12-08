@@ -4445,7 +4445,7 @@ class _CitySelectorState extends State<_CitySelector> {
             controller: _scrollController,
             padding: const EdgeInsets.only(bottom: 16),
             // 性能优化
-            cacheExtent: 300,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(300.0),
             addRepaintBoundaries: true,
             itemCount: items.length,
             itemBuilder: (context, index) {

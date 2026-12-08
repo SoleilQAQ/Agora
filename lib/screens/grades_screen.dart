@@ -456,7 +456,7 @@ class _GradesScreenState extends State<GradesScreen>
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         // 性能优化
-        cacheExtent: 150,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(150.0),
         addRepaintBoundaries: true,
         itemCount: semesters.length,
         itemBuilder: (context, index) {
