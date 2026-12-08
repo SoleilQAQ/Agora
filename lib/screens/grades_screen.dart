@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/services.dart';
+import '../utils/grade_grouping.dart';
 
 /// 成绩单屏幕
 class GradesScreen extends StatefulWidget {
@@ -19,8 +20,6 @@ class GradesScreen extends StatefulWidget {
 
 class _GradesScreenState extends State<GradesScreen>
     with AutomaticKeepAliveClientMixin {
-  static const String _unknownSemester = '未知学期';
-
   String? _selectedSemester;
 
   @override
@@ -44,7 +43,7 @@ class _GradesScreenState extends State<GradesScreen>
         // 第一条有学期的记录归组，一门课只出现在一个学期。
         final groups = data == null
             ? const <String, List<CourseGrade>>{}
-            : _groupCoursesBySemester(data.courses);
+            : groupCoursesBySemester(data.courses);
         final semesters = groups.keys.toList();
         final selectedSemester = semesters.contains(_selectedSemester)
             ? _selectedSemester
@@ -178,19 +177,13 @@ class _GradesScreenState extends State<GradesScreen>
                         ...currentCourses.map(
                           (course) => Padding(
                             padding: const EdgeInsets.only(bottom: 12),
-                            child: _buildCourseCard(
-                              theme,
-                              colorScheme,
-                              course,
-                            ),
+                            child: _buildCourseCard(theme, colorScheme, course),
                           ),
                         ),
                       ],
 
                       // 空状态
-                      if (data != null &&
-                          data.courses.isEmpty &&
-                          !isLoading)
+                      if (data != null && data.courses.isEmpty && !isLoading)
                         _buildEmptyState(theme, colorScheme),
 
                       const SizedBox(height: 80), // 底部留白
@@ -203,42 +196,6 @@ class _GradesScreenState extends State<GradesScreen>
         );
       },
     );
-  }
-
-  /// 按学期分组，学期倒序，未知学期放最后
-  Map<String, List<CourseGrade>> _groupCoursesBySemester(
-    List<CourseGrade> courses,
-  ) {
-    final groups = <String, List<CourseGrade>>{};
-    for (final course in courses) {
-      final semester = _semesterOf(course);
-      groups.putIfAbsent(semester, () => []).add(course);
-    }
-
-    final sortedKeys = groups.keys.toList()..sort(_compareSemesters);
-    return {for (final key in sortedKeys) key: groups[key]!};
-  }
-
-  /// 课程归属学期：优先 counted，其次第一条有学期的 attempt
-  String _semesterOf(CourseGrade course) {
-    final countedSemester = course.counted?.semester;
-    if (countedSemester != null && countedSemester.isNotEmpty) {
-      return countedSemester;
-    }
-    for (final attempt in course.attempts) {
-      final semester = attempt.semester;
-      if (semester != null && semester.isNotEmpty) {
-        return semester;
-      }
-    }
-    return _unknownSemester;
-  }
-
-  static int _compareSemesters(String a, String b) {
-    if (a == _unknownSemester && b == _unknownSemester) return 0;
-    if (a == _unknownSemester) return 1;
-    if (b == _unknownSemester) return -1;
-    return b.compareTo(a); // 学期倒序
   }
 
   /// passReason 按不透明字符串处理：absent/deferred 映射中文；
@@ -340,10 +297,7 @@ class _GradesScreenState extends State<GradesScreen>
         const SizedBox(height: 8),
         Text(
           '请稍候...',
-          style: TextStyle(
-            color: colorScheme.onSurfaceVariant,
-            fontSize: 14,
-          ),
+          style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 14),
         ),
         const SizedBox(height: 40),
       ],
@@ -477,11 +431,7 @@ class _GradesScreenState extends State<GradesScreen>
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.cloud_off_rounded,
-            size: 18,
-            color: colorScheme.tertiary,
-          ),
+          Icon(Icons.cloud_off_rounded, size: 18, color: colorScheme.tertiary),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -854,8 +804,7 @@ class _GradesScreenState extends State<GradesScreen>
     final infoChips = _attemptInfoChips(attempt);
     final detail = <String>[
       '成绩 $scoreText',
-      if (attempt.gpa != null && attempt.gpa!.isNotEmpty)
-        '绩点 ${attempt.gpa}',
+      if (attempt.gpa != null && attempt.gpa!.isNotEmpty) '绩点 ${attempt.gpa}',
       if (attempt.credit != null) '${attempt.credit} 学分',
     ].join(' · ');
 
@@ -900,9 +849,7 @@ class _GradesScreenState extends State<GradesScreen>
                     spacing: 6,
                     runSpacing: 4,
                     children: infoChips
-                        .map(
-                          (text) => _buildInfoChip(theme, colorScheme, text),
-                        )
+                        .map((text) => _buildInfoChip(theme, colorScheme, text))
                         .toList(),
                   ),
                   const SizedBox(height: 6),
@@ -917,12 +864,7 @@ class _GradesScreenState extends State<GradesScreen>
             ),
           ),
           const SizedBox(width: 8),
-          _buildStatusChip(
-            theme,
-            colorScheme,
-            _statusLabel(attempt),
-            attempt,
-          ),
+          _buildStatusChip(theme, colorScheme, _statusLabel(attempt), attempt),
         ],
       ),
     );
