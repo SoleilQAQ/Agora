@@ -1412,7 +1412,7 @@ class _ScheduleScreenState extends State<ScheduleScreen>
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         // 性能优化：添加缓存
-        cacheExtent: 200,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(200.0),
         // 性能优化：添加重绘边界
         addRepaintBoundaries: true,
         itemCount: totalWeeks,
