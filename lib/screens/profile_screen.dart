@@ -1017,6 +1017,13 @@ class _ProfileScreenState extends State<ProfileScreen>
       if (updateInfo != null) {
         // 显示更新对话框
         UpdateDialog.show(context, updateInfo: updateInfo);
+      } else if (updateService.lastCheckFailed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('检查更新失败：GitHub 与自有服务器均无法连接，请检查网络后重试'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       } else {
         // 已是最新版本
         ScaffoldMessenger.of(context).showSnackBar(

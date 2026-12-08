@@ -13,6 +13,11 @@ import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/api_config.dart';
+import 'update_source.dart';
+
+export 'update_source.dart';
+
 /// 下载结果
 class DownloadResult {
   final bool success;
@@ -47,8 +52,24 @@ enum DownloadError {
   /// 文件写入失败
   writeError,
 
+  /// 文件大小与服务端不符
+  sizeMismatch,
+
   /// 未知错误
   unknown,
+}
+
+/// 回退决策：该错误是否应换下一个下载源重试
+bool shouldTryNextSource(DownloadError? error) {
+  switch (error) {
+    case DownloadError.networkError:
+    case DownloadError.timeout:
+    case DownloadError.serverError:
+    case DownloadError.sizeMismatch:
+      return true;
+    default:
+      return false;
+  }
 }
 
 /// 获取错误提示信息
@@ -69,6 +90,8 @@ extension DownloadErrorMessage on DownloadError {
         return '下载已取消';
       case DownloadError.writeError:
         return '文件写入失败，请检查存储权限';
+      case DownloadError.sizeMismatch:
+        return '安装包校验失败（大小不符），请重试';
       case DownloadError.unknown:
         return '下载失败，请重试';
     }
@@ -199,6 +222,12 @@ class UpdateInfo {
   /// 是否为强制更新
   final bool isForceUpdate;
 
+  /// 本次更新信息来源
+  final UpdateSource source;
+
+  /// 兜底下载地址（后端绝对 URL，仅 GitHub 为主源时设置）
+  final String? fallbackDownloadUrl;
+
   const UpdateInfo({
     required this.version,
     required this.versionCode,
@@ -207,6 +236,8 @@ class UpdateInfo {
     required this.fileSize,
     required this.publishedAt,
     this.isForceUpdate = false,
+    this.source = UpdateSource.github,
+    this.fallbackDownloadUrl,
   });
 
   /// 格式化文件大小
@@ -348,7 +379,7 @@ class UpdateService {
     MirrorSource(
       id: 'ghproxy',
       name: 'GitHub Proxy',
-      urlTemplate: 'https://ghproxy.cc/{url}',
+      urlTemplate: 'https://gh-proxy.com/{url}',
       isBuiltin: true,
     ),
     MirrorSource(
@@ -376,14 +407,39 @@ class UpdateService {
   // HTTP 客户端 - 用于 API 请求
   late final Dio _dio = Dio(
     BaseOptions(
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 30),
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 15),
       headers: {
         'Accept': 'application/vnd.github.v3+json',
         'User-Agent': 'agora-App',
       },
     ),
   );
+
+  // HTTP 客户端 - 自有后端（404 no_release 也要读 body）
+  late final Dio _backendDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 8),
+      receiveTimeout: const Duration(seconds: 15),
+      headers: {'Accept': 'application/json', 'User-Agent': 'agora-App'},
+      validateStatus: (status) => status != null && status < 500,
+    ),
+  );
+
+  // 上次检查是否两个源都无法连接
+  bool _lastCheckFailed = false;
+
+  /// 上次检查更新时 GitHub 与自有服务器是否均不可用
+  bool get lastCheckFailed => _lastCheckFailed;
+
+  // 下载源切换提示
+  String? _downloadNotice;
+
+  /// 下载过程中切换下载源时的提示（无切换时为 null）
+  String? get downloadNotice => _downloadNotice;
+
+  // 非最后一次尝试时不对外广播失败状态
+  bool _suppressFailure = false;
 
   // 当前下载任务
   CancelToken? _currentDownloadToken;
@@ -413,6 +469,7 @@ class UpdateService {
 
   /// 更新下载进度
   void _updateProgress(DownloadProgress progress) {
+    if (_suppressFailure && progress.state == DownloadState.failed) return;
     _currentProgress = progress;
     _downloadProgressController.add(progress);
   }
@@ -603,6 +660,79 @@ class UpdateService {
       // 如果上次下载的版本与当前运行版本一致，说明更新已成功安装
       await _cleanupOldApkIfNeeded();
 
+      final github = await _fetchGithubRelease();
+      final backend = await _fetchBackendRelease();
+      _lastCheckFailed = github == null && backend == null &&
+          _githubUnreachable && _backendUnreachable;
+      final selection = selectRelease(github, backend);
+      if (selection == null) return null;
+      final primary = selection.primary;
+      final version = primary.version;
+
+      if (!_isNewerVersion(version, currentVersion)) return null;
+
+      if (!ignoreSkipped) {
+        final skippedVersion = await _getSkippedVersion();
+        if (skippedVersion == version) return null;
+      }
+
+      await _saveLastCheckTime();
+
+      return UpdateInfo(
+        version: version,
+        versionCode: _parseVersionCode(version),
+        changelog: primary.changelog,
+        downloadUrl: primary.downloadUrl,
+        fileSize: primary.fileSize,
+        publishedAt: primary.publishedAt ?? DateTime.now(),
+        source: primary.source,
+        fallbackDownloadUrl: selection.fallbackDownloadUrl,
+      );
+    } catch (e) {
+      return null;
+    }
+  }
+
+  bool _githubUnreachable = false;
+  bool _backendUnreachable = false;
+
+  /// 请求 GitHub latest；失败或无 apk 返回 null
+  Future<ReleaseCandidate?> _fetchGithubRelease() async {
+    _githubUnreachable = false;
+    try {
+      final response = await _dio.get(
+        'https://api.github.com/repos/$_owner/$_repo/releases/latest',
+      );
+      if (response.statusCode != 200) return null;
+      return parseGithubRelease(response.data as Map<String, dynamic>);
+    } catch (e) {
+      _githubUnreachable = true;
+      debugPrint('GitHub 检查更新失败: $e');
+      return null;
+    }
+  }
+
+  /// 请求自有后端 latest；404 no_release 或失败返回 null
+  Future<ReleaseCandidate?> _fetchBackendRelease() async {
+    _backendUnreachable = false;
+    try {
+      final response = await _backendDio.get(
+        '${ApiConfig.baseUrl}/api/app/releases/android/latest',
+      );
+      final data = response.data;
+      if (data is! Map<String, dynamic>) return null;
+      return parseBackendRelease(data, ApiConfig.baseUrl);
+    } catch (e) {
+      _backendUnreachable = true;
+      debugPrint('后端检查更新失败: $e');
+      return null;
+    }
+  }
+
+  /// 旧的 GitHub 解析逻辑（保留以便对照，未使用）
+  // ignore: unused_element
+  Future<UpdateInfo?> _legacyCheck() async {
+    try {
       final response = await _dio.get(
         'https://api.github.com/repos/$_owner/$_repo/releases/latest',
       );
@@ -632,17 +762,6 @@ class UpdateService {
       final fileSize = apkAsset['size'] as int? ?? 0;
 
       if (downloadUrl.isEmpty) return null;
-
-      // 检查是否需要更新
-      if (!_isNewerVersion(version, currentVersion)) return null;
-
-      // 检查是否已跳过此版本
-      if (!ignoreSkipped) {
-        final skippedVersion = await _getSkippedVersion();
-        if (skippedVersion == version) return null;
-      }
-
-      await _saveLastCheckTime();
 
       return UpdateInfo(
         version: version,
@@ -736,35 +855,79 @@ class UpdateService {
         await dir.create(recursive: true);
       }
 
-      // 获取镜像源转换后的URL
-      String downloadUrl = updateInfo.downloadUrl;
       if (_mirrors.isEmpty) {
         await initMirrors();
       }
-      final mirror = selectedMirror;
-      if (mirror != null && mirror.id != 'github') {
-        downloadUrl = mirror.transformUrl(updateInfo.downloadUrl);
-      }
+      final attempts = _buildAttempts(updateInfo);
+      _downloadNotice = null;
 
-      // 使用原生下载服务（推荐，支持后台下载）
-      if (useNativeService) {
-        return _downloadWithNativeService(
-          downloadUrl,
-          filePath,
-          updateInfo.version,
-          updateInfo.fileSize,
-          onProgress,
+      DownloadResult result = const DownloadResult.failure(
+        DownloadError.unknown,
+      );
+      for (var i = 0; i < attempts.length; i++) {
+        final attempt = attempts[i];
+        final isLast = i == attempts.length - 1;
+        if (i > 0) {
+          _downloadNotice = '下载失败，已切换到 ${attempt.label} 重试';
+          await _deleteQuietly(filePath);
+        }
+        _suppressFailure = !isLast;
+        try {
+          result = useNativeService
+              ? await _downloadWithNativeService(
+                  attempt.url,
+                  filePath,
+                  updateInfo.version,
+                  updateInfo.fileSize,
+                  onProgress,
+                )
+              : await _downloadWithDio(
+                  attempt.url,
+                  filePath,
+                  updateInfo,
+                  onProgress,
+                  showNotification,
+                );
+
+          // 下载完成后校验文件大小
+          if (result.success && updateInfo.fileSize > 0) {
+            final path = result.filePath ?? filePath;
+            final f = File(path);
+            final size = await f.exists() ? await f.length() : 0;
+            if (!isSizeAcceptable(size, updateInfo.fileSize)) {
+              await _deleteQuietly(path);
+              result = const DownloadResult.failure(
+                DownloadError.sizeMismatch,
+              );
+              _suppressFailure = !isLast;
+              _updateProgress(
+                DownloadProgress.failed(
+                  version: updateInfo.version,
+                  error: DownloadError.sizeMismatch,
+                ),
+              );
+            }
+          }
+        } finally {
+          _suppressFailure = false;
+        }
+
+        if (result.success) {
+          _downloadNotice = null;
+          return result;
+        }
+        if (!shouldTryNextSource(result.error)) break;
+      }
+      if (_currentProgress.state != DownloadState.failed &&
+          _currentProgress.state != DownloadState.cancelled) {
+        _updateProgress(
+          DownloadProgress.failed(
+            version: updateInfo.version,
+            error: result.error ?? DownloadError.unknown,
+          ),
         );
       }
-
-      // 使用 Dart Dio 下载（应用进入后台可能被中断）
-      return _downloadWithDio(
-        downloadUrl,
-        filePath,
-        updateInfo,
-        onProgress,
-        showNotification,
-      );
+      return result;
     } on FileSystemException catch (e) {
       _updateProgress(
         DownloadProgress.failed(
@@ -791,6 +954,40 @@ class UpdateService {
       );
       return const DownloadResult.failure(DownloadError.unknown);
     }
+  }
+
+  /// 构建下载尝试顺序：主 URL（应用所选镜像）→ 后端兜底 → 其余镜像
+  List<DownloadAttempt> _buildAttempts(UpdateInfo info) {
+    final isGithub = info.source == UpdateSource.github;
+    final mirror = selectedMirror;
+    var primaryUrl = info.downloadUrl;
+    var primaryLabel = info.source.label;
+    if (isGithub && mirror != null && mirror.id != 'github' &&
+        mirror.urlTemplate.contains('{url}')) {
+      primaryUrl = mirror.transformUrl(info.downloadUrl);
+      primaryLabel = mirror.name;
+    }
+    final fallback = info.fallbackDownloadUrl == null
+        ? null
+        : DownloadAttempt(info.fallbackDownloadUrl!, UpdateSource.backend.label);
+    final mirrorAttempts = isGithub
+        ? _mirrors
+            .where((m) => m.urlTemplate.contains('{url}'))
+            .map((m) => DownloadAttempt(m.transformUrl(info.downloadUrl), m.name))
+            .toList()
+        : const <DownloadAttempt>[];
+    return buildDownloadAttempts(
+      primary: DownloadAttempt(primaryUrl, primaryLabel),
+      fallback: fallback,
+      mirrors: mirrorAttempts,
+    );
+  }
+
+  Future<void> _deleteQuietly(String path) async {
+    try {
+      final f = File(path);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
   }
 
   /// 使用原生服务下载（支持后台下载）

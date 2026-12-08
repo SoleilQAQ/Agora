@@ -368,6 +368,15 @@ class _UpdateDialogState extends State<UpdateDialog> {
                   Icons.calendar_today_outlined,
                   _formatDate(widget.updateInfo.publishedAt),
                 ),
+                const SizedBox(width: 16),
+                Flexible(
+                  child: _buildInfoChip(
+                    theme,
+                    colorScheme,
+                    Icons.dns_outlined,
+                    '来源：${widget.updateInfo.source.label}',
+                  ),
+                ),
               ],
             ),
           ),
@@ -579,6 +588,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
         return Icons.folder_off_rounded;
       case DownloadError.cancelled:
         return Icons.cancel_rounded;
+      case DownloadError.sizeMismatch:
+        return Icons.broken_image_outlined;
       case DownloadError.unknown:
         return Icons.error_outline_rounded;
     }
@@ -620,7 +631,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
             children: [
               Expanded(
                 child: Text(
-                  '下载中，可关闭窗口后台继续',
+                  _updateService.downloadNotice ?? '下载中，可关闭窗口后台继续',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
