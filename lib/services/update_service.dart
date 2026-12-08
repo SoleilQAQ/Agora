@@ -729,55 +729,6 @@ class UpdateService {
     }
   }
 
-  /// 旧的 GitHub 解析逻辑（保留以便对照，未使用）
-  // ignore: unused_element
-  Future<UpdateInfo?> _legacyCheck() async {
-    try {
-      final response = await _dio.get(
-        'https://api.github.com/repos/$_owner/$_repo/releases/latest',
-      );
-
-      if (response.statusCode != 200) return null;
-
-      final data = response.data as Map<String, dynamic>;
-      final tagName = data['tag_name'] as String? ?? '';
-      final version = tagName.replaceAll(RegExp(r'^v'), '');
-      final body = data['body'] as String? ?? '暂无更新说明';
-      final publishedAtStr = data['published_at'] as String?;
-      final assets = data['assets'] as List<dynamic>? ?? [];
-
-      // 查找 APK 文件
-      Map<String, dynamic>? apkAsset;
-      for (final asset in assets) {
-        final name = asset['name'] as String? ?? '';
-        if (name.endsWith('.apk')) {
-          apkAsset = asset as Map<String, dynamic>;
-          break;
-        }
-      }
-
-      if (apkAsset == null) return null;
-
-      final downloadUrl = apkAsset['browser_download_url'] as String? ?? '';
-      final fileSize = apkAsset['size'] as int? ?? 0;
-
-      if (downloadUrl.isEmpty) return null;
-
-      return UpdateInfo(
-        version: version,
-        versionCode: _parseVersionCode(version),
-        changelog: body,
-        downloadUrl: downloadUrl,
-        fileSize: fileSize,
-        publishedAt: publishedAtStr != null
-            ? DateTime.parse(publishedAtStr)
-            : DateTime.now(),
-      );
-    } catch (e) {
-      return null;
-    }
-  }
-
   /// 下载更新
   /// 返回下载结果，包含文件路径或错误信息
   /// [showNotification] 是否显示通知栏进度（支持后台下载）
