@@ -38,9 +38,6 @@ class JwxtService {
   /// 当前会话 ID
   String? _sessionId;
 
-  /// 会话过期时间（用于本地参考，实际过期检测通过 HTTP 401 状态码）
-  DateTime? _sessionExpiresAt;
-
   /// 是否已登录
   /// 注意：实际会话过期检测通过 HTTP 401 状态码在拦截器中处理
   bool get isLoggedIn => _sessionId != null;
@@ -114,7 +111,6 @@ class JwxtService {
 
     debugPrint('会话已过期，尝试自动重新登录...');
     _sessionId = null;
-    _sessionExpiresAt = null;
 
     try {
       final success = await _autoReloginCallback!();
@@ -186,7 +182,6 @@ class JwxtService {
           }
 
           _sessionId = sessionId;
-          _sessionExpiresAt = DateTime.parse(expiresAt);
           _currentUser = User(studentId: username);
 
           debugPrint('登录成功！sessionId: $_sessionId');
@@ -230,7 +225,6 @@ class JwxtService {
       // 忽略登出错误
     } finally {
       _sessionId = null;
-      _sessionExpiresAt = null;
       _currentUser = null;
     }
   }
@@ -462,7 +456,6 @@ class JwxtService {
   void dispose() {
     // 清除会话状态
     _sessionId = null;
-    _sessionExpiresAt = null;
     _currentUser = null;
     _autoReloginCallback = null;
     

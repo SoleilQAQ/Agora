@@ -19,16 +19,9 @@ enum LoadingState { idle, loading, loaded, error }
 class DataManager extends ChangeNotifier {
   final JwxtService jwxtService;
 
-  // 是否启用延迟刷新模式（无感登录时使用）
-  bool _delayedRefreshMode = false;
   static const int _delayedRefreshSeconds = 10; // 延迟刷新时间（秒）
 
   DataManager({required this.jwxtService});
-
-  /// 设置延迟刷新模式
-  void setDelayedRefreshMode(bool enabled) {
-    _delayedRefreshMode = enabled;
-  }
 
   // 用户信息
   User? _user;
@@ -82,7 +75,6 @@ class DataManager extends ChangeNotifier {
       return;
     }
     _initialized = true;
-    _delayedRefreshMode = delayedRefresh;
 
     // 先从缓存加载数据（立即显示）
     await Future.wait([
