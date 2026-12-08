@@ -658,7 +658,9 @@ class _GradesScreenState extends State<GradesScreen>
     );
   }
 
-  /// 一门课一张卡；展开后按后端顺序列出全部 attempts
+  /// 一门课一张卡。
+  /// 仅有 0~1 条修读记录时平铺展示（无展开箭头）；多条时用 ExpansionTile
+  /// 按后端顺序列出全部 attempts。
   Widget _buildCourseCard(
     ThemeData theme,
     ColorScheme colorScheme,
@@ -672,11 +674,46 @@ class _GradesScreenState extends State<GradesScreen>
     final statusLabel = counted == null
         ? _abnormalGroupLabel(course.attempts)
         : _statusLabel(counted);
-    final countedGpa = counted?.gpa;
-    final scoreText = counted == null ? '--' : _scoreText(displayRow);
-    final scoreColor = counted == null
-        ? colorScheme.onSurfaceVariant
-        : _scoreColor(colorScheme, counted);
+
+    // 单条修读记录：平铺卡片。原展开区才可见的学期/补重/考试性质/
+    // 成绩标识以信息标签并入 header，不重复大成绩块。
+    if (course.attempts.length <= 1) {
+      final attempt = course.attempts.isNotEmpty ? course.attempts.first : null;
+
+      return Card(
+        elevation: 0,
+        color: colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildCourseCardHeader(
+                theme,
+                colorScheme,
+                course,
+                displayRow,
+                statusLabel,
+                infoTexts: attempt == null
+                    ? const []
+                    : _attemptInfoChips(attempt),
+              ),
+              if (attempt == null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '暂无修读记录',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
 
     return Card(
       elevation: 0,
@@ -695,100 +732,115 @@ class _GradesScreenState extends State<GradesScreen>
         collapsedShape: const Border(),
         iconColor: colorScheme.onSurfaceVariant,
         collapsedIconColor: colorScheme.onSurfaceVariant,
-        title: Row(
-          children: [
-            // 成绩显示
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: scoreColor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                scoreText,
-                style: TextStyle(
-                  color: scoreColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: scoreText.length > 3
-                      ? 12
-                      : (scoreText.length > 2 ? 14 : 20),
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 14),
-            // 课程信息
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    course.displayName,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (course.credit != null)
-                        _buildInfoChip(
-                          theme,
-                          colorScheme,
-                          '${course.credit}学分',
-                        ),
-                      if (countedGpa != null && countedGpa.isNotEmpty)
-                        _buildInfoChip(
-                          theme,
-                          colorScheme,
-                          '绩点$countedGpa',
-                        ),
-                      _buildStatusChip(
-                        theme,
-                        colorScheme,
-                        statusLabel,
-                        displayRow,
-                      ),
-                      if (counted == null)
-                        _buildInfoChip(
-                          theme,
-                          colorScheme,
-                          '无有效成绩',
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
+        title: _buildCourseCardHeader(
+          theme,
+          colorScheme,
+          course,
+          displayRow,
+          statusLabel,
         ),
         children: [
-          if (course.attempts.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                '暂无修读记录',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            )
-          else
-            ...course.attempts.map(
-              (attempt) => _buildAttemptRow(theme, colorScheme, attempt),
-            ),
+          ...course.attempts.map(
+            (attempt) => _buildAttemptRow(theme, colorScheme, attempt),
+          ),
         ],
       ),
     );
+  }
+
+  /// 课程卡片 header：成绩块 + 课程名 + 学分/绩点/状态标签。
+  /// [infoTexts] 为附加信息标签（平铺卡片用于承载单条修读记录的信息）。
+  Widget _buildCourseCardHeader(
+    ThemeData theme,
+    ColorScheme colorScheme,
+    CourseGrade course,
+    GradeRow? displayRow,
+    String statusLabel, {
+    List<String> infoTexts = const [],
+  }) {
+    final counted = course.counted;
+    final countedGpa = counted?.gpa;
+    final scoreText = counted == null ? '--' : _scoreText(displayRow);
+    final scoreColor = counted == null
+        ? colorScheme.onSurfaceVariant
+        : _scoreColor(colorScheme, counted);
+
+    return Row(
+      children: [
+        // 成绩显示
+        Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: scoreColor.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            scoreText,
+            style: TextStyle(
+              color: scoreColor,
+              fontWeight: FontWeight.bold,
+              fontSize: scoreText.length > 3
+                  ? 12
+                  : (scoreText.length > 2 ? 14 : 20),
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(width: 14),
+        // 课程信息
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                course.displayName,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (course.credit != null)
+                    _buildInfoChip(theme, colorScheme, '${course.credit}学分'),
+                  if (countedGpa != null && countedGpa.isNotEmpty)
+                    _buildInfoChip(theme, colorScheme, '绩点$countedGpa'),
+                  _buildStatusChip(theme, colorScheme, statusLabel, displayRow),
+                  if (counted == null)
+                    _buildInfoChip(theme, colorScheme, '无有效成绩'),
+                  for (final text in infoTexts)
+                    _buildInfoChip(theme, colorScheme, text),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 单条修读记录的信息标签：学期 / 补重学期 / 考试性质 / 成绩标识。
+  /// 与展开区 attempt 行的标签口径保持一致。
+  List<String> _attemptInfoChips(GradeRow attempt) {
+    return [
+      if (attempt.semester != null && attempt.semester!.isNotEmpty)
+        attempt.semester!,
+      if (attempt.makeupSemester != null && attempt.makeupSemester!.isNotEmpty)
+        '补重 ${attempt.makeupSemester}',
+      if (attempt.attemptType != null && attempt.attemptType!.isNotEmpty)
+        attempt.attemptType!,
+      if (attempt.gradeFlag != null && attempt.gradeFlag!.isNotEmpty)
+        attempt.gradeFlag!,
+    ];
   }
 
   /// 单条修读记录（保持后端输入顺序，不显示「第 N 次修读」）
@@ -799,17 +851,7 @@ class _GradesScreenState extends State<GradesScreen>
   ) {
     final scoreText = _scoreText(attempt);
     final scoreColor = _scoreColor(colorScheme, attempt);
-    final infoChips = <String>[
-      if (attempt.semester != null && attempt.semester!.isNotEmpty)
-        attempt.semester!,
-      if (attempt.makeupSemester != null &&
-          attempt.makeupSemester!.isNotEmpty)
-        '补重 ${attempt.makeupSemester}',
-      if (attempt.attemptType != null && attempt.attemptType!.isNotEmpty)
-        attempt.attemptType!,
-      if (attempt.gradeFlag != null && attempt.gradeFlag!.isNotEmpty)
-        attempt.gradeFlag!,
-    ];
+    final infoChips = _attemptInfoChips(attempt);
     final detail = <String>[
       '成绩 $scoreText',
       if (attempt.gpa != null && attempt.gpa!.isNotEmpty)
