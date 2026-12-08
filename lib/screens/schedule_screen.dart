@@ -665,15 +665,6 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     );
   }
 
-  /// 根据当前设置重新生成时间表
-  void _regenerateTimetable() {
-    setState(() {
-      _totalSections = _scheduleSettings.totalSections;
-      _sectionTimes = AuthStorage.generateTimetable(_scheduleSettings);
-    });
-    // 保存生成的时间表
-    AuthStorage.saveCustomTimetable(_sectionTimes);
-  }
 
   /// 显示时间表编辑器
   void _showTimetableEditor() {
