@@ -288,7 +288,7 @@ class LocationService {
       debugPrint('定位失败: ${e.runtimeType}');
       return LocationResult.failure(
         error: LocationError.unknown,
-        errorMessage: '定位失败: $e',
+        errorMessage: '定位失败，请稍后重试',
       );
     }
   }
