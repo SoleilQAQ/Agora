@@ -859,7 +859,7 @@ class XxtSignService {
       );
 
       debugPrint('上传响应类型: ${uploadResponse.data.runtimeType}');
-      debugPrint('上传响应: ${uploadResponse.data}');
+      if (kDebugMode) debugPrint('上传响应: statusCode=${uploadResponse.statusCode}');
 
       String? objectId;
       final uploadData = uploadResponse.data;
