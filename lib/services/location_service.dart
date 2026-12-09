@@ -315,7 +315,7 @@ class LocationService {
       debugPrint('反向地理编码失败: status=${response.statusCode}, hasData=${response.data != null}');
       return null;
     } catch (e) {
-      debugPrint('反向地理编码请求失败: $e');
+      debugPrint('反向地理编码请求失败: ${e.runtimeType}');
       return null;
     }
   }
