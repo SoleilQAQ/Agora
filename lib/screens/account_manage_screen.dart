@@ -2,7 +2,7 @@
 /// 支持多账号管理、切换和学习通配置
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/account.dart';
 import '../services/account_manager.dart';

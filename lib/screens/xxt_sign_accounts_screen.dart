@@ -2,7 +2,7 @@
 /// 管理用于分享签到的账号列表
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/xxt_sign.dart';
 import '../services/xxt_sign_account_manager.dart';
