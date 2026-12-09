@@ -38,10 +38,18 @@ void main() {
     expect(manager.activeAccount?.password, 'new');
   });
 
+  test('连续快速添加多个账号 id 不重复', () async {
+    final ids = <String>{};
+    for (var i = 0; i < 20; i++) {
+      final acc = await manager.addAccount(username: 'user$i', password: 'p$i');
+      ids.add(acc.id);
+    }
+    expect(ids.length, 20);
+    expect(manager.accountCount, 20);
+  });
+
   test('切换与删除活跃账号', () async {
     final a = await manager.addAccount(username: 's001', password: 'p1');
-    // _generateId 以毫秒为主，同一毫秒内连续添加可能撞 id（已知问题，另行处理）
-    await Future<void>.delayed(const Duration(milliseconds: 2));
     final b = await manager.addAccount(username: 's002', password: 'p2');
     expect(manager.activeAccount?.id, b.id);
 

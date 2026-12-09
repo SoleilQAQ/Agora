@@ -114,8 +114,13 @@ class AccountManager extends ChangeNotifier {
   }
 
   /// 生成唯一 ID
+  /// 进程内单调递增计数器，保证同一时刻连续生成的 id 也不重复。
+  /// 格式仍为 `<时间戳>_<后缀>`，与已存储的旧 id 兼容（id 只作不透明字符串比较）。
+  static int _idCounter = 0;
+
   String _generateId() {
-    return '${DateTime.now().millisecondsSinceEpoch}_${1000 + (DateTime.now().microsecond % 9000)}';
+    _idCounter++;
+    return '${DateTime.now().microsecondsSinceEpoch}_$_idCounter';
   }
 
   /// 添加新账号
