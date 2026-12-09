@@ -83,6 +83,7 @@ dependencies:
   # Markdown 渲染（更新日志显示）
   flutter_markdown_plus: ^1.0.12
   image_picker: ^1.2.4
+  flutter_secure_storage: ^10.3.4
 
 dev_dependencies:
   flutter_test:
