@@ -84,7 +84,7 @@ class XxtService {
         if (cookies != null && cookies.isNotEmpty) {
           _cookie = _parseCookies(cookies);
           _isLoggedIn = true;
-          debugPrint('学习通登录成功，Cookie: $_cookie');
+          if (kDebugMode) debugPrint('学习通登录成功（Cookie 已省略）');
           return true;
         } else {
           debugPrint('学习通登录成功但未获取到 Cookie');

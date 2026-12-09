@@ -95,7 +95,7 @@ class XxtSignService {
         final cookies = response.headers['set-cookie'];
         if (cookies != null && cookies.isNotEmpty) {
           _cookie = _parseCookies(cookies);
-          debugPrint('签到服务登录成功，Cookie: $_cookie');
+          if (kDebugMode) debugPrint('签到服务登录成功（Cookie 已省略）');
         }
 
         // 获取用户信息
@@ -237,7 +237,7 @@ class XxtSignService {
 
       if (data is Map) {
         final msg = data['msg'];
-        debugPrint('msg 类型: ${msg.runtimeType}, 内容: $msg');
+        if (kDebugMode) debugPrint('msg 类型: ${msg.runtimeType}');
 
         if (msg is Map) {
           // 优先使用 puid 作为 uid
@@ -252,7 +252,7 @@ class XxtSignService {
           }
           _fid ??= msg['fid']?.toString();
           debugPrint(
-            '用户信息(SSO): uid=$_uid, name=$_name, uname=$_uname, fid=$_fid',
+            '用户信息(SSO): hasUid=${_uid != null}, hasName=${_name != null}, hasUname=${_uname != null}',
           );
           if (_uid != null && _name != null && _name!.isNotEmpty) return;
         }
@@ -283,7 +283,7 @@ class XxtSignService {
             _name = infoData['name'].toString();
           }
           _fid ??= infoData['fid']?.toString() ?? '-1';
-          debugPrint('用户信息(Account): uid=$_uid, name=$_name, fid=$_fid');
+          debugPrint('用户信息(Account): hasUid=${_uid != null}, hasName=${_name != null}');
           if (_uid != null && _name != null && _name!.isNotEmpty) return;
         }
       }
@@ -305,7 +305,7 @@ class XxtSignService {
         final extractedName = nameMatch.group(1)?.trim();
         if (extractedName != null && extractedName.isNotEmpty) {
           _name = extractedName;
-          debugPrint('用户信息(Profile): name=$_name');
+          debugPrint('用户信息(Profile): hasName=${_name != null}');
         }
       }
     } catch (e) {
@@ -352,7 +352,7 @@ class XxtSignService {
           final extractedName = match.group(1)?.trim();
           if (extractedName != null && extractedName.isNotEmpty) {
             _name = extractedName;
-            debugPrint('用户信息(Settings): name=$_name');
+            debugPrint('用户信息(Settings): hasName=${_name != null}');
             return;
           }
         }
@@ -671,7 +671,7 @@ class XxtSignService {
     String? validate,
   }) async {
     if (_cookie == null || _uid == null || _name == null) {
-      debugPrint('签到失败: cookie=$_cookie, uid=$_uid, name=$_name, fid=$_fid');
+      debugPrint('签到失败: hasCookie=${_cookie != null}, hasUid=${_uid != null}');
       return XxtSignResult.failed('未登录或用户信息不完整');
     }
 
