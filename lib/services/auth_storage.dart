@@ -6,6 +6,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 存储的凭据
@@ -18,6 +19,14 @@ class StoredCredentials {
 
 /// 认证存储服务
 class AuthStorage {
+  /// 安全存储（Keychain / Keystore），只用于存密码
+  static const FlutterSecureStorage _secure = FlutterSecureStorage();
+
+  /// 仅测试用：旧版明文密码在 SharedPreferences 中的键
+  @visibleForTesting
+  static const String legacyPasswordKeyForTest = _keyPassword;
+  static const String _secureKeyPassword = 'auth_secure_pw';
+
   static const String _keyUsername = 'auth_username';
   static const String _keyPassword = 'auth_password';
   static const String _keyRememberMe = 'auth_remember_me';
@@ -90,8 +99,10 @@ class AuthStorage {
     required String password,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    // 密码只写安全存储；先写成功再标记 rememberMe
+    await _secure.write(key: _secureKeyPassword, value: password);
+    await prefs.remove(_keyPassword);
     await prefs.setString(_keyUsername, username);
-    await prefs.setString(_keyPassword, password);
     await prefs.setBool(_keyRememberMe, true);
     // 同时保存记忆的账号
     await prefs.setString(_keyRememberedUsername, username);
@@ -109,7 +120,17 @@ class AuthStorage {
     }
 
     final username = prefs.getString(_keyUsername);
-    final password = prefs.getString(_keyPassword);
+    var password = await _secure.read(key: _secureKeyPassword);
+
+    // 旧版明文迁移：搬进安全存储后删除 SharedPreferences 里的明文
+    if (password == null) {
+      final legacy = prefs.getString(_keyPassword);
+      if (legacy != null) {
+        await _secure.write(key: _secureKeyPassword, value: legacy);
+        await prefs.remove(_keyPassword);
+        password = legacy;
+      }
+    }
 
     if (username == null || password == null) {
       return null;
@@ -123,6 +144,7 @@ class AuthStorage {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyUsername);
     await prefs.remove(_keyPassword);
+    await _secure.delete(key: _secureKeyPassword);
     await prefs.setBool(_keyRememberMe, false);
     // 不清除 _keyRememberedUsername，保留记忆的账号
   }

@@ -1,9 +1,14 @@
 /// 账号管理服务
 /// 处理多账号的存储、切换和管理
+///
+/// 密码（教务、学习通）只存放在系统安全存储（Keychain / Keystore）中，
+/// SharedPreferences 里的账号 JSON 只保留空字符串占位。
+/// 加载时从安全存储补回内存；旧版明文数据会在首次加载时自动迁移。
 library;
 
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/account.dart';
@@ -12,6 +17,12 @@ import '../models/account.dart';
 class AccountManager extends ChangeNotifier {
   static const String _keyAccounts = 'accounts_list';
   static const String _keyActiveAccountId = 'active_account_id';
+
+  /// 安全存储键前缀
+  static const String _securePwPrefix = 'account_pw_';
+  static const String _secureXxtPwPrefix = 'account_xxt_pw_';
+
+  static const FlutterSecureStorage _secure = FlutterSecureStorage();
 
   /// 单例模式
   static final AccountManager _instance = AccountManager._internal();
@@ -29,6 +40,15 @@ class AccountManager extends ChangeNotifier {
   /// 是否已初始化
   bool _initialized = false;
   bool get isInitialized => _initialized;
+
+  /// 仅测试用：清空内存状态并重新从存储加载（单例 init 只跑一次）
+  @visibleForTesting
+  Future<void> reloadForTest() async {
+    _accounts = [];
+    _activeAccount = null;
+    _initialized = false;
+    await init();
+  }
 
   /// 初始化账号管理器
   Future<void> init() async {
@@ -53,9 +73,37 @@ class AccountManager extends ChangeNotifier {
 
       if (accountsJson != null && accountsJson.isNotEmpty) {
         final List<dynamic> jsonList = jsonDecode(accountsJson);
-        _accounts = jsonList
+        final parsed = jsonList
             .map((json) => Account.fromJson(json as Map<String, dynamic>))
             .toList();
+
+        // 从安全存储补回密码；旧版明文则保留并标记需要迁移
+        var needsMigration = false;
+        final restored = <Account>[];
+        for (final a in parsed) {
+          final securePw = await _secure.read(key: '$_securePwPrefix${a.id}');
+          var account = a;
+          if (securePw != null) {
+            account = account.copyWith(password: securePw);
+          } else if (a.password.isNotEmpty) {
+            needsMigration = true;
+          }
+
+          final xxt = a.xuexitong;
+          if (xxt != null) {
+            final secureXxtPw =
+                await _secure.read(key: '$_secureXxtPwPrefix${a.id}');
+            if (secureXxtPw != null) {
+              account = account.copyWith(
+                xuexitong: xxt.copyWith(password: secureXxtPw),
+              );
+            } else if (xxt.password.isNotEmpty) {
+              needsMigration = true;
+            }
+          }
+          restored.add(account);
+        }
+        _accounts = restored;
 
         debugPrint('AccountManager: 解析了 ${_accounts.length} 个账号');
         if (kDebugMode) {
@@ -78,9 +126,16 @@ class AccountManager extends ChangeNotifier {
           _accounts = _accounts.map((a) {
             return a.copyWith(isActive: a.id == _activeAccount!.id);
           }).toList();
+          _activeAccount =
+              _accounts.firstWhere((a) => a.id == _activeAccount!.id);
         } else if (_accounts.isNotEmpty) {
-          _activeAccount = _accounts.first;
           _accounts[0] = _accounts[0].copyWith(isActive: true);
+          _activeAccount = _accounts[0];
+        }
+
+        if (needsMigration) {
+          debugPrint('AccountManager: 迁移旧版明文密码到安全存储');
+          await _saveAccounts();
         }
 
         if (kDebugMode) {
@@ -94,11 +149,36 @@ class AccountManager extends ChangeNotifier {
     }
   }
 
+  /// 去掉密码后的 JSON（密码字段保留空字符串，兼容旧版解析）
+  Map<String, dynamic> _strippedJson(Account a) {
+    final json = a.toJson();
+    json['password'] = '';
+    final xxt = json['xuexitong'];
+    if (xxt is Map<String, dynamic>) {
+      xxt['password'] = '';
+    }
+    return json;
+  }
+
   /// 保存账号列表到存储
   Future<void> _saveAccounts() async {
     try {
+      // 先写安全存储，再写去密码的 JSON，避免中途失败导致密码丢失
+      for (final a in _accounts) {
+        await _secure.write(key: '$_securePwPrefix${a.id}', value: a.password);
+        final xxt = a.xuexitong;
+        if (xxt != null) {
+          await _secure.write(
+            key: '$_secureXxtPwPrefix${a.id}',
+            value: xxt.password,
+          );
+        } else {
+          await _secure.delete(key: '$_secureXxtPwPrefix${a.id}');
+        }
+      }
+
       final prefs = await SharedPreferences.getInstance();
-      final jsonList = _accounts.map((a) => a.toJson()).toList();
+      final jsonList = _accounts.map(_strippedJson).toList();
       await prefs.setString(_keyAccounts, jsonEncode(jsonList));
 
       if (_activeAccount != null) {
@@ -110,6 +190,16 @@ class AccountManager extends ChangeNotifier {
       debugPrint('保存了 ${_accounts.length} 个账号');
     } catch (e) {
       debugPrint('保存账号失败: $e');
+    }
+  }
+
+  /// 删除某账号在安全存储中的密码
+  Future<void> _deleteSecrets(String accountId) async {
+    try {
+      await _secure.delete(key: '$_securePwPrefix$accountId');
+      await _secure.delete(key: '$_secureXxtPwPrefix$accountId');
+    } catch (e) {
+      debugPrint('删除账号密码失败: $e');
     }
   }
 
@@ -221,6 +311,7 @@ class AccountManager extends ChangeNotifier {
       _activeAccount = null;
     }
 
+    await _deleteSecrets(accountId);
     await _saveAccounts();
     notifyListeners();
   }
@@ -308,8 +399,13 @@ class AccountManager extends ChangeNotifier {
 
   /// 清除所有账号
   Future<void> clearAll() async {
+    final ids = _accounts.map((a) => a.id).toList();
     _accounts.clear();
     _activeAccount = null;
+
+    for (final id in ids) {
+      await _deleteSecrets(id);
+    }
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyAccounts);
