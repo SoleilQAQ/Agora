@@ -423,8 +423,7 @@ class JwxtService {
         '/api/academic/semesters',
         queryParameters: queryParams.isNotEmpty ? queryParams : null,
       );
-
-      debugPrint('学期列表响应: ${response.statusCode}, ${response.data}');
+      if (kDebugMode) debugPrint('学期列表响应: statusCode=${response.statusCode}');
 
       if (response.statusCode == 200) {
         final json = response.data as Map<String, dynamic>;
