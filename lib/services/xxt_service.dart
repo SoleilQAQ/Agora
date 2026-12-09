@@ -58,9 +58,7 @@ class XxtService {
         ),
       );
 
-      debugPrint('学习通登录响应: ${response.data}');
-      debugPrint('学习通登录响应类型: ${response.data.runtimeType}');
-      debugPrint('学习通响应 Cookie: ${response.headers['set-cookie']}');
+      if (kDebugMode) debugPrint('学习通登录响应: statusCode=${response.statusCode}');
 
       // 解析响应数据
       dynamic result = response.data;

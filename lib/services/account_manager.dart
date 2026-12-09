@@ -45,9 +45,11 @@ class AccountManager extends ChangeNotifier {
       final accountsJson = prefs.getString(_keyAccounts);
       final activeId = prefs.getString(_keyActiveAccountId);
 
-      debugPrint('AccountManager: 加载账号数据...');
-      debugPrint('AccountManager: accountsJson = $accountsJson');
-      debugPrint('AccountManager: activeId = $activeId');
+      if (kDebugMode) {
+        debugPrint(
+          'AccountManager: 加载账号数据（hasData=${accountsJson != null && accountsJson.isNotEmpty}, hasActiveId=${activeId != null}）',
+        );
+      }
 
       if (accountsJson != null && accountsJson.isNotEmpty) {
         final List<dynamic> jsonList = jsonDecode(accountsJson);
@@ -56,10 +58,12 @@ class AccountManager extends ChangeNotifier {
             .toList();
 
         debugPrint('AccountManager: 解析了 ${_accounts.length} 个账号');
-        for (final account in _accounts) {
-          debugPrint(
-            'AccountManager: 账号 ${account.username}, hasXuexitong=${account.hasXuexitong}, xuexitong=${account.xuexitong}',
-          );
+        if (kDebugMode) {
+          for (final account in _accounts) {
+            debugPrint(
+              'AccountManager: 账号 id=${account.id}, hasXuexitong=${account.hasXuexitong}',
+            );
+          }
         }
 
         // 设置活跃账号
@@ -79,7 +83,9 @@ class AccountManager extends ChangeNotifier {
           _accounts[0] = _accounts[0].copyWith(isActive: true);
         }
 
-        debugPrint('AccountManager: 活跃账号 = $_activeAccount');
+        if (kDebugMode) {
+          debugPrint('AccountManager: 活跃账号 id=${_activeAccount?.id}');
+        }
       }
 
       debugPrint('AccountManager: 加载完成，共 ${_accounts.length} 个账号');
@@ -108,8 +114,13 @@ class AccountManager extends ChangeNotifier {
   }
 
   /// 生成唯一 ID
+  /// 进程内单调递增计数器，保证同一时刻连续生成的 id 也不重复。
+  /// 格式仍为 `<时间戳>_<后缀>`，与已存储的旧 id 兼容（id 只作不透明字符串比较）。
+  static int _idCounter = 0;
+
   String _generateId() {
-    return '${DateTime.now().millisecondsSinceEpoch}_${1000 + (DateTime.now().microsecond % 9000)}';
+    _idCounter++;
+    return '${DateTime.now().microsecondsSinceEpoch}_$_idCounter';
   }
 
   /// 添加新账号

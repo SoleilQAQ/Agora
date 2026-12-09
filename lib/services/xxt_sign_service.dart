@@ -83,7 +83,7 @@ class XxtSignService {
         ),
       );
 
-      debugPrint('签到服务登录响应: ${response.data}');
+      if (kDebugMode) debugPrint('签到服务登录响应: statusCode=${response.statusCode}');
 
       dynamic result = response.data;
       if (result is String) {
@@ -227,8 +227,7 @@ class XxtSignService {
         ),
       );
 
-      debugPrint('获取用户信息响应类型: ${response.data.runtimeType}');
-      debugPrint('获取用户信息响应: ${response.data}');
+      if (kDebugMode) debugPrint('获取用户信息响应: statusCode=${response.statusCode}');
 
       // 处理可能是 String 类型的 JSON 响应
       dynamic data = response.data;
@@ -268,7 +267,6 @@ class XxtSignService {
       );
 
       debugPrint('获取账户信息响应类型: ${accountResponse.data.runtimeType}');
-      debugPrint('获取账户信息响应: ${accountResponse.data}');
 
       dynamic accountData = accountResponse.data;
       if (accountData is String) {
@@ -423,7 +421,7 @@ class XxtSignService {
         ),
       );
 
-      debugPrint('获取签到详情响应: ${response.data}');
+      if (kDebugMode) debugPrint('获取签到详情响应: statusCode=${response.statusCode}');
 
       if (response.data is Map && response.data['result'] == 1) {
         final data = response.data['data'] as Map<String, dynamic>?;
@@ -533,7 +531,7 @@ class XxtSignService {
         );
       }
 
-      debugPrint('获取签到详情失败: result != 1, response=${response.data}');
+      if (kDebugMode) debugPrint('获取签到详情失败: result != 1, statusCode=${response.statusCode}');
       return null;
     } catch (e) {
       debugPrint('获取签到详情失败: $e');
@@ -817,8 +815,7 @@ class XxtSignService {
         ),
       );
 
-      debugPrint('Token响应类型: ${tokenResponse.data.runtimeType}');
-      debugPrint('Token响应: ${tokenResponse.data}');
+      if (kDebugMode) debugPrint('Token响应: statusCode=${tokenResponse.statusCode}');
 
       String? token;
       final data = tokenResponse.data;
@@ -862,7 +859,7 @@ class XxtSignService {
       );
 
       debugPrint('上传响应类型: ${uploadResponse.data.runtimeType}');
-      debugPrint('上传响应: ${uploadResponse.data}');
+      if (kDebugMode) debugPrint('上传响应: statusCode=${uploadResponse.statusCode}');
 
       String? objectId;
       final uploadData = uploadResponse.data;

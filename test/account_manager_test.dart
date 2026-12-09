@@ -1,0 +1,101 @@
+import 'dart:convert';
+
+import 'package:agora/models/account.dart';
+import 'package:agora/services/account_manager.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  final manager = AccountManager();
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await manager.init();
+  });
+
+  setUp(() async {
+    await manager.clearAll();
+  });
+
+  test('添加账号后成为活跃账号并持久化', () async {
+    final a = await manager.addAccount(
+      username: 's001',
+      password: 'p1',
+      xuexitong: const XuexitongAccount(username: '138', password: 'x1'),
+    );
+    expect(manager.activeAccount?.id, a.id);
+    expect(manager.accountCount, 1);
+
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getKeys().map((k) => prefs.get(k).toString()).join();
+    expect(raw, contains('s001'));
+  });
+
+  test('同用户名再次添加只更新，不新增', () async {
+    await manager.addAccount(username: 's001', password: 'old');
+    await manager.addAccount(username: 's001', password: 'new');
+    expect(manager.accountCount, 1);
+    expect(manager.activeAccount?.password, 'new');
+  });
+
+  test('连续快速添加多个账号 id 不重复', () async {
+    final ids = <String>{};
+    for (var i = 0; i < 20; i++) {
+      final acc = await manager.addAccount(username: 'user$i', password: 'p$i');
+      ids.add(acc.id);
+    }
+    expect(ids.length, 20);
+    expect(manager.accountCount, 20);
+  });
+
+  test('切换与删除活跃账号', () async {
+    final a = await manager.addAccount(username: 's001', password: 'p1');
+    final b = await manager.addAccount(username: 's002', password: 'p2');
+    expect(manager.activeAccount?.id, b.id);
+
+    await manager.switchAccount(a.id);
+    expect(manager.activeAccount?.id, a.id);
+
+    await manager.deleteAccount(a.id);
+    expect(manager.accountCount, 1);
+    expect(manager.activeAccount?.id, b.id);
+  });
+
+  test('移除学习通配置', () async {
+    final a = await manager.addAccount(
+      username: 's001',
+      password: 'p1',
+      xuexitong: const XuexitongAccount(username: '138', password: 'x1'),
+    );
+    await manager.updateXuexitong(a.id, null);
+    expect(manager.activeAccount?.hasXuexitong, isFalse);
+  });
+
+  test('Account JSON 往返一致', () {
+    final a = Account(
+      id: '1',
+      username: 's001',
+      password: 'p1',
+      xuexitong: const XuexitongAccount(username: '138', password: 'x1'),
+      createdAt: DateTime.utc(2026, 1, 1),
+      isActive: true,
+    );
+    final b = Account.fromJson(
+      jsonDecode(jsonEncode(a.toJson())) as Map<String, dynamic>,
+    );
+    expect(b.username, 's001');
+    expect(b.password, 'p1');
+    expect(b.xuexitong?.password, 'x1');
+    expect(b.isActive, isTrue);
+  });
+
+  test('Account.toString 不含密码', () {
+    final a = Account(
+      id: '1',
+      username: 's001',
+      password: 'SECRET_PW',
+      createdAt: DateTime.utc(2026, 1, 1),
+    );
+    expect(a.toString(), isNot(contains('SECRET_PW')));
+  });
+}
