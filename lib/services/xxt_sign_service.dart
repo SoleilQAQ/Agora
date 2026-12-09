@@ -268,7 +268,6 @@ class XxtSignService {
       );
 
       debugPrint('获取账户信息响应类型: ${accountResponse.data.runtimeType}');
-      debugPrint('获取账户信息响应: ${accountResponse.data}');
 
       dynamic accountData = accountResponse.data;
       if (accountData is String) {

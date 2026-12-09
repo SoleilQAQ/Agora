@@ -5,6 +5,7 @@ library;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/models.dart';
 
@@ -184,7 +185,9 @@ class JwxtService {
           _sessionId = sessionId;
           _currentUser = User(studentId: username);
 
-          debugPrint('登录成功！sessionId: $_sessionId');
+          if (kDebugMode) {
+            debugPrint('登录成功（sessionId 已省略）');
+          }
           return LoginSuccess(_currentUser!);
         } else {
           final message = json['message'] as String? ?? '登录失败';

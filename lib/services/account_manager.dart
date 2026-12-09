@@ -45,9 +45,11 @@ class AccountManager extends ChangeNotifier {
       final accountsJson = prefs.getString(_keyAccounts);
       final activeId = prefs.getString(_keyActiveAccountId);
 
-      debugPrint('AccountManager: 加载账号数据...');
-      debugPrint('AccountManager: accountsJson = $accountsJson');
-      debugPrint('AccountManager: activeId = $activeId');
+      if (kDebugMode) {
+        debugPrint(
+          'AccountManager: 加载账号数据（hasData=${accountsJson != null && accountsJson.isNotEmpty}, hasActiveId=${activeId != null}）',
+        );
+      }
 
       if (accountsJson != null && accountsJson.isNotEmpty) {
         final List<dynamic> jsonList = jsonDecode(accountsJson);
@@ -56,10 +58,12 @@ class AccountManager extends ChangeNotifier {
             .toList();
 
         debugPrint('AccountManager: 解析了 ${_accounts.length} 个账号');
-        for (final account in _accounts) {
-          debugPrint(
-            'AccountManager: 账号 ${account.username}, hasXuexitong=${account.hasXuexitong}, xuexitong=${account.xuexitong}',
-          );
+        if (kDebugMode) {
+          for (final account in _accounts) {
+            debugPrint(
+              'AccountManager: 账号 id=${account.id}, hasXuexitong=${account.hasXuexitong}',
+            );
+          }
         }
 
         // 设置活跃账号
@@ -79,7 +83,9 @@ class AccountManager extends ChangeNotifier {
           _accounts[0] = _accounts[0].copyWith(isActive: true);
         }
 
-        debugPrint('AccountManager: 活跃账号 = $_activeAccount');
+        if (kDebugMode) {
+          debugPrint('AccountManager: 活跃账号 id=${_activeAccount?.id}');
+        }
       }
 
       debugPrint('AccountManager: 加载完成，共 ${_accounts.length} 个账号');
