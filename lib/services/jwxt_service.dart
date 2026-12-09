@@ -151,8 +151,6 @@ class JwxtService {
     required String password,
   }) async {
     try {
-      debugPrint('=== 登录调试信息 ===');
-      debugPrint('username: $username');
 
       final response = await _dio.post(
         '/api/academic/login',
