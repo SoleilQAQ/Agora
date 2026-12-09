@@ -285,7 +285,7 @@ class LocationService {
         errorMessage: '定位服务未开启',
       );
     } catch (e) {
-      debugPrint('定位失败: $e');
+      debugPrint('定位失败: ${e.runtimeType}');
       return LocationResult.failure(
         error: LocationError.unknown,
         errorMessage: '定位失败: $e',
