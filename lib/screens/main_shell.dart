@@ -2,7 +2,7 @@
 /// 底部导航栏和页面切换
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/services.dart';
 import 'home_screen.dart';

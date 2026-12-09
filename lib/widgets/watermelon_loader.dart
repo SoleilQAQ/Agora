@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 「西瓜果冻」加载指示器：纯 Flutter 自绘（`CustomPainter` + 弹簧阻尼形变），
 /// 不引入任何新依赖。

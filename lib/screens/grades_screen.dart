@@ -2,7 +2,7 @@
 /// 主列表与统计均来自后端成绩聚合接口（caliber=max）
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
 import '../services/services.dart';

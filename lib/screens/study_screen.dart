@@ -2,7 +2,7 @@
 /// 展示学习通相关内容：进行中活动、未交作业
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/xxt_work.dart';
 import '../models/xxt_activity.dart';

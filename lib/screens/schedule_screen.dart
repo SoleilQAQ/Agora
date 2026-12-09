@@ -2,7 +2,7 @@
 /// 完整周视图的课程表展示
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 
 import '../models/models.dart';

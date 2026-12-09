@@ -1,7 +1,7 @@
 /// 课程模型
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 课程信息
 class Course {
